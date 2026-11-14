@@ -1,0 +1,40 @@
+[Unit]
+Description=Albie bakery Telegram bot
+After=network-online.target
+Wants=network-online.target
+# Give up after 5 failed starts in 5 minutes instead of looping forever.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=albie
+Group=albie
+WorkingDirectory=/opt/albie-bot
+EnvironmentFile=/opt/albie-bot/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/albie-bot/.venv/bin/python -m albie
+Restart=on-failure
+RestartSec=5
+# Exit code 2 = bad config; restarting won't help.
+RestartPreventExitStatus=2
+KillSignal=SIGTERM
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=albie-bot
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

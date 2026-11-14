@@ -1,0 +1,98 @@
+"""Builds the Telegram Application: allowlist, handlers, command menu, shutdown hooks."""
+
+import logging
+
+from telegram import Bot, BotCommand, Update
+from telegram.ext import (
+    Application,
+    ApplicationBuilder,
+    ApplicationHandlerStop,
+    CommandHandler,
+    ContextTypes,
+    TypeHandler,
+)
+
+from albie.config import Settings
+
+log = logging.getLogger(__name__)
+
+# Updates we ask Telegram for. Everything else is never delivered.
+ALLOWED_UPDATES = [Update.MESSAGE, Update.CALLBACK_QUERY]
+
+COMMANDS = [
+    BotCommand("sale", "Log a sale"),
+    BotCommand("receipt", "Log a purchase receipt"),
+    BotCommand("stock", "Check stock levels"),
+    BotCommand("orders", "Upcoming orders"),
+    BotCommand("summary", "Weekly summary"),
+]
+
+# Commands in the menu that later milestones will implement.
+NOT_YET_BUILT = {c.command for c in COMMANDS}
+
+
+def make_allowlist_gate(allowed: frozenset[int]):
+    async def gate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        user = update.effective_user
+        if user is None or user.id not in allowed:
+            # Logged at INFO so a new user can find their ID in journalctl.
+            log.info(
+                "ignored update from non-allowlisted user",
+                extra={"user_id": user.id if user else None, "update_id": update.update_id},
+            )
+            raise ApplicationHandlerStop
+
+    return gate
+
+
+async def ping(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text("pong")
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    lines = ["Hi! Here's what I can do:"] + [f"/{c.command} - {c.description}" for c in COMMANDS]
+    await update.effective_message.reply_text("\n".join(lines))
+
+
+async def not_yet_built(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.effective_message.reply_text("That isn't built yet. Coming soon.")
+
+
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    update_id = update.update_id if isinstance(update, Update) else None
+    log.error("unhandled error", exc_info=context.error, extra={"update_id": update_id})
+    if isinstance(update, Update) and update.effective_message:
+        try:
+            await update.effective_message.reply_text("Sorry, something went wrong. Please try again.")
+        except Exception:
+            log.exception("failed to send error reply")
+
+
+async def set_commands(bot: Bot) -> None:
+    await bot.set_my_commands(COMMANDS)
+
+
+async def _post_init(app: Application) -> None:
+    await set_commands(app.bot)
+    log.info("bot started", extra={"bot_username": app.bot.username})
+
+
+async def _post_shutdown(app: Application) -> None:
+    log.info("bot stopped")
+
+
+def build_application(settings: Settings) -> Application:
+    app = (
+        ApplicationBuilder()
+        .token(settings.telegram_token.get_secret_value())
+        .post_init(_post_init)
+        .post_shutdown(_post_shutdown)
+        .build()
+    )
+    # Group -1 runs before every other handler; raising ApplicationHandlerStop drops the update.
+    app.add_handler(TypeHandler(Update, make_allowlist_gate(settings.allowed_user_ids)), group=-1)
+    app.add_handler(CommandHandler("ping", ping))
+    app.add_handler(CommandHandler(["start", "help"], start))
+    app.add_handler(CommandHandler(sorted(NOT_YET_BUILT), not_yet_built))
+    app.add_error_handler(on_error)
+    return app
