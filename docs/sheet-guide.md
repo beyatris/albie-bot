@@ -73,6 +73,17 @@ bottle of oil is `920`).
 Butter bought in 225 g bars is still `g`; put `225` in pack_size_base. A tray of 30 eggs is
 `pcs` with pack_size_base `30`.
 
+**Different pack sizes.** Keep one item per ingredient, even if you buy it in more than one
+pack size. A recipe row can point at only one item_id, so splitting an ingredient into
+`oil-1l` and `oil-4l` would leave sales deducting from just one of them.
+
+- Set `pack_size_base` to your usual pack (a 1 L bottle of oil is `920`). It's used only when a
+  receipt line has no size on it.
+- If the receipt prints the size ("4L", "500ml"), the bot uses that and ignores `pack_size_base`.
+- If an odd pack has no size printed, tap Edit on the card and say something like "line 2 is
+  4 L each", then check the quantity on the new card.
+- Recipes never mention packs: `qty_base_per_unit` is always in the item's base unit.
+
 **Aliases matter for receipts.** Receipts say things like "FC FLR 25KG" or "BUTTER UNSALTED".
 Add the wording your suppliers print so the bot can match lines to the right item. If it
 can't match a line it suggests the closest item and asks you.
