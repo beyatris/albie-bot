@@ -1,0 +1,36 @@
+# Decisions so far
+
+Design decisions made while building, beyond the brief in `proposal.md`. Add new ones at the end.
+
+- Config comes from environment variables. `.env` is loaded by `uv run --env-file` locally and by systemd `EnvironmentFile` in production. No dotenv library.
+- httpx/httpcore loggers are pinned to WARNING because request URLs contain the bot token.
+- Exit code 2 means bad config or Sheet headers that don't match. systemd does not restart on it.
+- Business timezone is fixed at Asia/Manila in `albie/clock.py`. Always use `clock.now()` / `clock.today()`.
+- Pending actions live in memory with a 24h expiry. A restart drops unconfirmed drafts.
+- Edit button: the bot asks what to change, Haiku applies the reply to the draft, and a new Confirm card is shown.
+- Receipt lines that match no inventory item: suggest the closest match. If rejected, log as an expense only (blank item_id, no stock movement).
+- A `meta` tab (key, value) holds bot state such as the last processed form row.
+- sales and purchases are append-only too: undo/corrections are reversal rows (`reverses_*_id`).
+- Sheets: the row models in `sheets/models.py` ARE the schema (field order = column order).
+  Add new columns only at the end of a model; bootstrap appends them. Never rename or reorder.
+  Users may add their own columns to the right of the bot's; reads and bootstrap ignore them.
+- Date/timestamp fields use `SheetDate`/`Timestamp`, which also read Google's date serial
+  numbers (hand-typed dates). Never use bare `date`/`datetime` in row models.
+- All writes go through `SheetsClient.commit()`: one atomic batchUpdate under the lock, typed
+  cell values (text is never evaluated as a formula).
+- purchases has a `category` column (last) for the user's separate financial-statements Sheet,
+  which reads the bot Sheet via IMPORTRANGE. The bot never writes to that Sheet.
+  Allowed values are `ExpenseCategory` in `sheets/models.py`. Lines matched to an inventory
+  item take `ingredients`/`packaging` from the item's kind; others are guessed and confirmed.
+- Sub-recipes: products.kind = "prep" marks fillings/toppings. They're never sold. Their
+  recipe is per 1 g of finished prep; other recipes use them by item_id = prep's product_id,
+  in grams. Sale deduction (M5) expands preps recursively, with a depth cap and cycle check.
+  Preps hold no stock (no production logging).
+- Leftover filling/topping and batch waste are not tracked. Preps stay stockless; raw ingredients are deducted at sale time. Drift is corrected by periodic stock counts via `propose_stock_adjustment`. Revisit production logging only if batch drift becomes a real problem.
+- stock_movements.reason includes `experiment` for ingredients used in recipe testing (logged via propose_stock_adjustment, never as sales). Filterable for R&D cost.
+- Model calls go through `albie/llm.py`: structured outputs (`output_config.format` json_schema from the Pydantic model; forced tool_choice is rejected by the newer models), validated, Haiku then one Sonnet retry, every call logged to `usage`. Callers can pass a `check` (receipts: lines must sum to total within ₱0.05); a failed check also goes to Sonnet and, if still wrong, the draft is flagged low confidence.
+- Receipts (`receipts.py` pure logic, `receipt_flow.py` Telegram): lines matched to inventory by name/alias; exact matches apply silently, closest guesses are marked ≈ with a per-line veto button (veto = expense only). Unconvertible units = expense only with a note. Discount lines are negative purchases with no stock effect. A same vendor+date+total receipt shows a duplicate warning but isn't blocked. Missing or future dates become today, with a note on the card.
+- Drafts live in `pending.py`; either allowed user can tap Confirm. Edit state is per user; a new Edit reply replaces the card and kills the old one.
+- Receipt photos are not copied anywhere: `purchases.photo` holds Telegram's file reference (`photo:<id>` / `doc:<id>`), only for confirmed receipts. `/receipt <receipt id>` sends it back. Telegram may eventually drop old files; if that matters, copy to Drive/disk at confirm time.
+- Egg yolks/whites: no separate stock. Recipes deduct fractions of an egg (about 0.35 per yolk, 0.65 per white, medium egg, user may tune) from the one `eggs` item, so the total over time is right even when the excess is stored. Stored halves count as eggs at stock count (about 3 yolks or 1.5 whites per egg). Add tracked yolk/white items only if drift becomes real.
+- Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).

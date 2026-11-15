@@ -15,7 +15,7 @@ uv run pytest
 uv run --env-file .env python -m albie
 ```
 
-Send `/ping` to the bot. It should reply `pong`.
+Send `/ping` to the bot. It should reply `pong`. Send a photo of a receipt to try receipts.
 
 ## 1. Create the bot (BotFather)
 
@@ -68,6 +68,14 @@ Rules for editing the Sheet by hand:
   a mistake, use the bot's undo/correction, which adds a reversing row.
 - Rows the bot can't understand (e.g. a unit of `kilos` instead of `g`) are skipped and
   logged with the tab, row number and column, so you can fix them.
+
+## 2b. Anthropic API key
+
+Create a key at <https://console.anthropic.com/> (Settings → API keys), put it in
+`ANTHROPIC_API_KEY` in `.env`, and set a monthly spend limit in the Console. Every model
+call is logged to the Sheet's `usage` tab with token counts and its cost in USD
+(`cost_usd`, computed from the token counts and the price table in `src/albie/llm.py`; update
+that table if Anthropic changes prices). Sum the column for the total spend.
 
 ## 3. Find your Telegram user IDs
 

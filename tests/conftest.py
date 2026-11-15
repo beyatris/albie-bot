@@ -32,4 +32,5 @@ def env(tmp_path) -> dict[str, str]:
         "ALLOWED_USER_IDS": "111, 222",
         "GOOGLE_SA_JSON_PATH": str(sa),
         "SHEET_ID": "sheet-123",
+        "ANTHROPIC_API_KEY": "sk-ant-test",
     }

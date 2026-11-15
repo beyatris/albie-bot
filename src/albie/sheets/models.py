@@ -205,6 +205,8 @@ class Purchase(Row):
     reverses_purchase_id: str = ""
     user_id: int | None = None
     category: ExpenseCategory | Literal[""] = ""  # blank only on rows from before categories
+    # Telegram file reference for the receipt photo: "photo:<id>" or "doc:<id>". Blank = none kept.
+    photo: str = ""
 
 
 class Order(Row):
@@ -246,6 +248,7 @@ class Usage(Row):
     cache_read_tokens: int = 0
     latency_ms: int
     ok: bool
+    cost_usd: Qty | None = None  # computed from token counts; blank on rows from before this column
 
 
 class Meta(Row):

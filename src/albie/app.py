@@ -4,16 +4,23 @@ import asyncio
 import logging
 
 from telegram import Bot, BotCommand, Update
+from anthropic import AsyncAnthropic
 from telegram.ext import (
     Application,
     ApplicationBuilder,
     ApplicationHandlerStop,
+    CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
+    MessageHandler,
     TypeHandler,
+    filters,
 )
 
+from albie import receipt_flow
 from albie.config import Settings
+from albie.llm import LLM
+from albie.pending import PendingStore
 from albie.sheets import SheetsClient
 
 log = logging.getLogger(__name__)
@@ -30,7 +37,7 @@ COMMANDS = [
 ]
 
 # Commands in the menu that later milestones will implement.
-NOT_YET_BUILT = {c.command for c in COMMANDS}
+NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt"}
 
 
 def make_allowlist_gate(allowed: frozenset[int]):
@@ -81,6 +88,7 @@ def make_post_init(settings: Settings):
         )
         await sheets.bootstrap()
         app.bot_data["sheets"] = sheets
+        app.bot_data["llm"] = LLM(AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value()), sheets)
         await set_commands(app.bot)
         log.info("bot started", extra={"bot_username": app.bot.username})
 
@@ -99,10 +107,15 @@ def build_application(settings: Settings) -> Application:
         .post_shutdown(_post_shutdown)
         .build()
     )
+    app.bot_data["pending"] = PendingStore()
     # Group -1 runs before every other handler; raising ApplicationHandlerStop drops the update.
     app.add_handler(TypeHandler(Update, make_allowlist_gate(settings.allowed_user_ids)), group=-1)
     app.add_handler(CommandHandler("ping", ping))
     app.add_handler(CommandHandler(["start", "help"], start))
+    app.add_handler(CommandHandler("receipt", receipt_flow.on_receipt_command))
     app.add_handler(CommandHandler(sorted(NOT_YET_BUILT), not_yet_built))
+    app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, receipt_flow.on_photo))
+    app.add_handler(CallbackQueryHandler(receipt_flow.on_callback, pattern=r"^rc:"))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receipt_flow.on_text))
     app.add_error_handler(on_error)
     return app

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, field_validator
 
-REQUIRED = ("TELEGRAM_TOKEN", "ALLOWED_USER_IDS", "GOOGLE_SA_JSON_PATH", "SHEET_ID")
+REQUIRED = ("TELEGRAM_TOKEN", "ALLOWED_USER_IDS", "GOOGLE_SA_JSON_PATH", "SHEET_ID", "ANTHROPIC_API_KEY")
 
 
 class ConfigError(Exception):
@@ -24,6 +24,7 @@ class Settings(BaseModel):
     allowed_user_ids: frozenset[int]
     google_sa_json_path: Path
     sheet_id: str
+    anthropic_api_key: SecretStr
     log_level: str = "INFO"
 
     @field_validator("allowed_user_ids", mode="before")
@@ -63,6 +64,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         "allowed_user_ids": env["ALLOWED_USER_IDS"],
         "google_sa_json_path": env["GOOGLE_SA_JSON_PATH"].strip(),
         "sheet_id": env["SHEET_ID"].strip(),
+        "anthropic_api_key": env["ANTHROPIC_API_KEY"].strip(),
     }
     for key in ("LOG_LEVEL",):
         if env.get(key, "").strip():
