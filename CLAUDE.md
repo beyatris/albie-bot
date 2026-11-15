@@ -47,4 +47,6 @@ Telegram assistant for a small bakery with two users. The full brief is in
   cell values (text is never evaluated as a formula).
 - purchases has a `category` column (last) for the user's separate financial-statements Sheet,
   which reads the bot Sheet via IMPORTRANGE. The bot never writes to that Sheet.
-- Still open: expense category list (M3), PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).
+  Allowed values are `ExpenseCategory` in `sheets/models.py`. Lines matched to an inventory
+  item take `ingredients`/`packaging` from the item's kind; others are guessed and confirmed.
+- Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).

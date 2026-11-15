@@ -50,6 +50,25 @@ Qty = Decimal
 Money = Annotated[Decimal, Field(decimal_places=2)]
 
 
+# Expense categories for purchases, matched by the financial-statements Sheet.
+# Cost of goods: ingredients, packaging, fuel (LPG). The rest are operating expenses.
+ExpenseCategory = Literal[
+    "ingredients",
+    "packaging",
+    "fuel",
+    "utilities",
+    "rent",
+    "labor",
+    "delivery",
+    "supplies",
+    "equipment",
+    "repairs",
+    "marketing",
+    "fees",
+    "other",
+]
+
+
 def new_id(prefix: str) -> str:
     return f"{prefix}-{secrets.token_hex(4)}"
 
@@ -183,7 +202,7 @@ class Purchase(Row):
     confidence: Literal["high", "low"] = "high"
     reverses_purchase_id: str = ""
     user_id: int | None = None
-    category: str = ""  # expense category for the financial statements, e.g. "ingredients"
+    category: ExpenseCategory | Literal[""] = ""  # blank only on rows from before categories
 
 
 class Order(Row):

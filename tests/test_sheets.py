@@ -241,6 +241,14 @@ def test_money_rejects_fractions_of_a_centavo():
         _sale(total=Decimal("540.005"))
 
 
+def test_purchase_category_must_be_a_known_category():
+    base = dict(purchase_date=date(2026, 11, 14), line_total=Decimal("150"))
+    assert Purchase(**base, category="fuel").category == "fuel"
+    assert Purchase(**base).category == ""  # rows from before categories
+    with pytest.raises(ValidationError):
+        Purchase(**base, category="gasul")
+
+
 def test_blank_cells_use_defaults():
     p = Product.from_cells(["pandesal", "Pandesal", "", ""])
     assert p.default_price is None and p.active is True and p.aliases == ""
