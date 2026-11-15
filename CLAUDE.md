@@ -49,4 +49,8 @@ Telegram assistant for a small bakery with two users. The full brief is in
   which reads the bot Sheet via IMPORTRANGE. The bot never writes to that Sheet.
   Allowed values are `ExpenseCategory` in `sheets/models.py`. Lines matched to an inventory
   item take `ingredients`/`packaging` from the item's kind; others are guessed and confirmed.
+- Sub-recipes: products.kind = "prep" marks fillings/toppings. They're never sold. Their
+  recipe is per 1 g of finished prep; other recipes use them by item_id = prep's product_id,
+  in grams. Sale deduction (M5) expands preps recursively, with a depth cap and cycle check.
+  Preps hold no stock (no production logging).
 - Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).

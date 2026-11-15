@@ -128,6 +128,8 @@ class Product(Row):
     aliases: str = ""  # comma-separated, for matching Taglish names
     default_price: Money | None = None
     active: bool = True
+    # "prep" = a filling/topping used only inside other recipes, never sold.
+    kind: Literal["product", "prep"] = "product"
 
 
 class InventoryItem(Row):

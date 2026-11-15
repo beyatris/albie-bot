@@ -30,6 +30,10 @@ What you sell. One row per product.
 | aliases | other names people type, comma-separated | `ensay, ensaymada classic` |
 | default_price | usual selling price per piece, in PHP | `45` |
 | active | tick it while you still sell it | ☑ |
+| kind | `product` (or blank) for things you sell, `prep` for fillings and toppings | `product` |
+
+Fillings, toppings and doughs you make to use in other recipes go here too, with kind `prep`
+and no price. The bot never logs them as sales. See "Fillings and toppings" below.
 
 Aliases help the bot understand Taglish and short names ("10 ensay kahapon"). Add spellings as
 you notice them.
@@ -93,6 +97,32 @@ Example for one ensaymada:
 When a sale is confirmed, the bot multiplies these amounts by the quantity sold and deducts
 them from stock. A product with no recipe rows still logs sales but doesn't move stock.
 
+### Fillings and toppings
+
+Write a filling's recipe once, then use it in each bread like an ingredient.
+
+1. Add the filling to **products** with kind `prep`, e.g. `filling-ube`.
+2. In **recipes**, give its ingredients for **1 gram of finished filling**. Divide each
+   ingredient by the weight of the cooked batch, not the raw ingredients, so the water lost
+   in cooking is counted. The `batch_qty` / `batch_yield` columns below make this easy: put
+   the finished weight in grams as the yield.
+3. In each bread's recipe, add a line with the filling's id and the grams per piece.
+
+| product_id | item_id | qty_base_per_unit | note |
+|---|---|---|---|
+| filling-ube | ube-purple-yam | 0.55 | 1100 g yam → 2000 g halaya |
+| filling-ube | condensed-milk | 0.20 | |
+| filling-ube | butter | 0.05 | |
+| ube-pandesal | flour-bread | 35 | |
+| ube-pandesal | filling-ube | 25 | 25 g filling per piece |
+
+When ube pandesal is sold, the bot works out the filling's ingredients and deducts those.
+If the filling recipe changes, edit only the filling rows. A prep can use another prep
+(a cream inside a topping), but not itself.
+
+Stock is deducted when the bread is sold, not when you cook the filling, so the bot doesn't
+track how much filling you have in the chiller.
+
 ### Keeping a lot of recipes tidy
 
 Every recipe goes in this one tab. The bot ignores any other tab, so don't split recipes
@@ -154,6 +184,9 @@ Things to know:
 
 - **The cost covers ingredients and packaging only.** Labour, gas and electricity aren't
   included. Add a fixed overhead per piece to column C if you want it.
+- **Products with fillings show an error.** A line that uses a prep has no price in
+  inventory, and working it out from the prep's own lines makes a circular formula. Leave
+  these to the bot's recipe costing, planned for later.
 - **The price is your all-time average.** Recent price increases show up gradually.
 - **Only matched purchases count.** Receipt lines saved as expense only (blank item_id)
   aren't included.

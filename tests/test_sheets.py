@@ -249,6 +249,13 @@ def test_purchase_category_must_be_a_known_category():
         Purchase(**base, category="gasul")
 
 
+def test_product_kind_defaults_to_product_and_accepts_prep():
+    assert Product.from_cells(["pandesal", "Pandesal"]).kind == "product"
+    assert Product.from_cells(["filling-ube", "Ube filling", "", "", True, "prep"]).kind == "prep"
+    with pytest.raises(ValidationError):
+        Product.from_cells(["x", "X", "", "", True, "filling"])
+
+
 def test_blank_cells_use_defaults():
     p = Product.from_cells(["pandesal", "Pandesal", "", ""])
     assert p.default_price is None and p.active is True and p.aliases == ""
