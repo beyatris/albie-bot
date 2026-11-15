@@ -163,7 +163,7 @@ class StockMovement(Row):
     effective_date: SheetDate
     item_id: str
     qty_delta_base: Qty
-    reason: Literal["purchase", "sale", "adjustment", "count_correction", "reversal"]
+    reason: Literal["purchase", "sale", "adjustment", "count_correction", "reversal", "experiment"]
     ref_type: str = ""
     ref_id: str = ""
     reverses_movement_id: str = ""

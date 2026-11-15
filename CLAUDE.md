@@ -53,4 +53,6 @@ Telegram assistant for a small bakery with two users. The full brief is in
   recipe is per 1 g of finished prep; other recipes use them by item_id = prep's product_id,
   in grams. Sale deduction (M5) expands preps recursively, with a depth cap and cycle check.
   Preps hold no stock (no production logging).
+- Leftover filling/topping and batch waste are not tracked. Preps stay stockless; raw ingredients are deducted at sale time. Drift is corrected by periodic stock counts via `propose_stock_adjustment`. Revisit production logging only if batch drift becomes a real problem.
+- stock_movements.reason includes `experiment` for ingredients used in recipe testing (logged via propose_stock_adjustment, never as sales). Filterable for R&D cost.
 - Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).
