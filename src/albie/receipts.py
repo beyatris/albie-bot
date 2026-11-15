@@ -82,6 +82,17 @@ def sums_ok(ext: ReceiptExtraction) -> bool:
     return abs(sum((line.line_total for line in ext.lines), Decimal(0)) - ext.total) <= SUM_TOLERANCE
 
 
+def retotal_if_dropped(old: ReceiptExtraction, new: ReceiptExtraction) -> ReceiptExtraction:
+    """After an edit that removed lines, the total becomes the sum of the kept lines.
+
+    If the user also gave a new total, the model changed it and we leave it alone.
+    """
+    if len(new.lines) < len(old.lines) and new.total == old.total:
+        kept = sum((line.line_total for line in new.lines), Decimal(0))
+        return new.model_copy(update={"total": kept})
+    return new
+
+
 def sum_problem(ext: ReceiptExtraction) -> str | None:
     """The `check` for LLM.extract: a receipt whose lines don't add up gets a Sonnet second look."""
     if ext.is_receipt and not sums_ok(ext):

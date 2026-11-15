@@ -206,7 +206,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.effective_message.reply_text("I couldn't apply that. Try rephrasing, or Cancel and resend the photo.")
         return
     edited = receipts.make_draft(
-        result.value, draft.items, flagged=False, existing=[], rejected=draft.rejected,
+        receipts.retotal_if_dropped(draft.ext, result.value), draft.items, flagged=False, existing=[], rejected=draft.rejected,
         receipt_id=draft.receipt_id, photo=draft.photo,
     )
     edited.duplicate = draft.duplicate

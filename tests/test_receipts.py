@@ -160,3 +160,23 @@ def test_low_confidence_when_sums_differ():
 def test_render_shows_matches_and_suggestions():
     text = receipts.render(draft(ext([line("HARINA", 1, "sack", total=1200), line("BUTER", 1, "kg", total=300)])))
     assert "Bread flour: +25000 g" in text and "≈ Butter: +1000 g (closest match)" in text
+
+
+# ---------- retotal after dropping lines ----------
+
+def test_dropping_a_line_retotals_to_kept_lines():
+    old = ext([line("flour", total=700), line("bag", total=50), line("milk", total=250)])
+    new = ext([old.lines[0], old.lines[2]], total=old.total)  # model left the total alone
+    assert receipts.retotal_if_dropped(old, new).total == D(950)
+
+
+def test_explicit_new_total_is_kept():
+    old = ext([line("flour", total=700), line("bag", total=50)])
+    new = ext([old.lines[0]], total=400)
+    assert receipts.retotal_if_dropped(old, new).total == D(400)
+
+
+def test_no_dropped_lines_leaves_total_alone():
+    old = ext([line("flour", total=700), line("bag", total=50)], total=800)  # printed total differs
+    new = ext(list(old.lines), total=800)
+    assert receipts.retotal_if_dropped(old, new).total == D(800)

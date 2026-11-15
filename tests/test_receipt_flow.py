@@ -276,6 +276,25 @@ async def test_edit_flow_applies_reply_and_shows_new_card(sheets):
     assert {p.vendor for p in await sheets.read(Purchase)} == {"SM Savemore"}
 
 
+async def test_dropping_a_line_in_an_edit_retotals_the_receipt(sheets):
+    dropped = {**GOOD, "lines": GOOD["lines"][:1]}  # model removes a line but leaves the total
+    llm, _ = make_llm(sheets, reply(GOOD), reply(dropped))
+    c = ctx(sheets, llm)
+    update, status = photo_update()
+    await receipt_flow.on_photo(update, c)
+    _, buttons = sent_card(status)
+    up, q = callback(buttons[1])
+    await receipt_flow.on_callback(up, c)
+    msg = make_update(111, text="drop the second line")
+    await receipt_flow.on_text(msg, c)
+    card = msg.effective_message.reply_text.call_args
+    up, q = callback(card.kwargs["reply_markup"].inline_keyboard[0][0].callback_data)
+    await receipt_flow.on_callback(up, c)
+    rows = await sheets.read(Purchase)
+    assert len(rows) == 1
+    assert rows[0].receipt_total == rows[0].line_total  # only the kept line is totaled
+
+
 async def test_plain_text_without_pending_edit_is_ignored(sheets):
     llm, client = make_llm(sheets)
     msg = make_update(111, text="hello")

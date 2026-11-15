@@ -195,8 +195,9 @@ Things to know:
 
 ## Tabs you don't edit
 
-- **stock_movements, sales, purchases**: never edit or delete rows. Fix mistakes through the
-  bot's undo/correction, which adds a reversing row.
+- **stock_movements, sales, purchases**: never delete rows. Fix mistakes through the
+  bot's undo/correction, which adds a reversing row. Small fixes to the expense side of a
+  purchase are the one exception; see "Correcting a purchase" below.
 - **orders**: you may change things like the pickup date by hand. Typing dates is fine.
 - **daily_status, usage, meta**: bot bookkeeping. Leave them alone.
 
@@ -205,3 +206,31 @@ Things to know:
 Current stock is the sum of rows in **stock_movements**, so don't type opening amounts there
 by hand. Once inventory is filled in, record what you have on hand through the bot's stock
 count (Milestone 5), which writes the starting amounts as count corrections.
+
+## Correcting a purchase
+
+Editing a row in **purchases** does not change stock. Stock is the sum of **stock_movements**,
+and a confirmed receipt writes to both tabs. The rows are linked (the movement's `ref_id` is
+the `purchase_id`), but nothing reads that link back.
+
+**Safe to edit in purchases** (affects expense reports only, not stock): vendor, category,
+purchase_date, line_total, raw_description.
+
+**Not safe to edit in purchases:** `qty_entered`, `qty_base`, `item_id`. Changing them leaves
+stock wrong, because the movement row still has the old number.
+
+To fix a wrong quantity:
+
+1. Leave the original stock_movements row alone.
+2. Add a new row in stock_movements with `reason` = `adjustment`, the `item_id`, today's date
+   as `effective_date`, and `qty_delta_base` set to the difference. If the receipt said
+   1000 g and the bot recorded 1, add `+999`.
+3. Optionally edit the quantity in purchases too, so it reads correctly. It's only a label;
+   stock doesn't follow it.
+
+To cancel a whole receipt, add a reversal: a negative stock_movements row with `reason` =
+`reversal` and `reverses_movement_id` set to the original movement, plus a negative purchases
+row with `reverses_purchase_id` set to the original. Then confirm the receipt again, correctly.
+
+Typing these rows by hand is error-prone. A bot command for corrections and undo isn't built
+yet. Spotting the mistake on the card before you tap Confirm and using Edit is much easier.
