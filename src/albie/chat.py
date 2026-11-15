@@ -10,6 +10,7 @@ Confirm / Edit / Cancel and only a Confirm tap commits. Drafts from a failed run
 
 import json
 import logging
+from datetime import datetime, timedelta
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -33,6 +34,34 @@ log = logging.getLogger(__name__)
 
 MAX_ROUNDS = 4
 MAX_TOKENS = 1000
+
+
+HISTORY_MESSAGES = 6  # last three exchanges
+HISTORY_EXPIRY = timedelta(minutes=10)
+
+
+class History:
+    """What each user and Albie just said, so a reply to a follow-up question makes sense.
+
+    In memory, per user, text only (no tool calls), forgotten after 10 quiet minutes or a restart.
+    """
+
+    def __init__(self) -> None:
+        self._turns: dict[int, tuple[datetime, list[dict[str, str]]]] = {}
+
+    def get(self, user_id: int) -> list[dict[str, str]]:
+        entry = self._turns.get(user_id)
+        if entry is None or clock.now() - entry[0] > HISTORY_EXPIRY:
+            self._turns.pop(user_id, None)
+            return []
+        return list(entry[1])
+
+    def add(self, user_id: int, user_text: str, reply: str) -> None:
+        turns = self.get(user_id) + [
+            {"role": "user", "content": user_text},
+            {"role": "assistant", "content": reply or "(drafted, waiting for confirmation)"},
+        ]
+        self._turns[user_id] = (clock.now(), turns[-HISTORY_MESSAGES:])
 
 
 class ChatReply(BaseModel):
@@ -182,10 +211,12 @@ class ToolBox:
         return {"status": "draft shown to the user, not saved", "change_base_units": float(draft.delta_base)}
 
 
-async def _run(llm: LLM, sheets: SheetsClient, model: str, message: str) -> ChatResult | None:
+async def _run(
+    llm: LLM, sheets: SheetsClient, model: str, message: str, history: list[dict[str, str]]
+) -> ChatResult | None:
     today = clock.today()
     system = SYSTEM.format(today=today.isoformat(), weekday=today.strftime("%A"))
-    messages: list[dict[str, Any]] = [{"role": "user", "content": message}]
+    messages: list[dict[str, Any]] = [*history, {"role": "user", "content": message}]
     tools = ToolBox(sheets)
     for _ in range(MAX_ROUNDS):
         response = await llm.turn(
@@ -217,10 +248,12 @@ async def _run(llm: LLM, sheets: SheetsClient, model: str, message: str) -> Chat
     return None
 
 
-async def chat(llm: LLM, sheets: SheetsClient, message: str) -> ChatResult | None:
+async def chat(
+    llm: LLM, sheets: SheetsClient, message: str, history: list[dict[str, str]] | None = None
+) -> ChatResult | None:
     """Run the loop on Haiku, then once on Sonnet. None means ask the user to rephrase."""
     for model in (HAIKU, SONNET):
-        result = await _run(llm, sheets, model, message)
+        result = await _run(llm, sheets, model, message, history or [])
         if result is not None:
             return result
         log.info("chat run failed", extra={"model": model})

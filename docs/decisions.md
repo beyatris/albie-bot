@@ -42,4 +42,5 @@ Design decisions made while building, beyond the brief in `proposal.md`. Add new
 - Sales need a known active product (not a prep). Price = what the user said, else `products.default_price`, else the model must ask. Unknown names list the known products back to the model. Future dates are refused. A sale identical to one logged in the last 10 minutes gets a warning on the card (not blocked).
 - M4 sales write only the `sales` row. Ingredient deduction through recipes arrives with M5.
 - `/stock [item]` answers straight from the Sheet with no model call. `/sale` only shows examples. `get_week_summary` returns plain totals; the written summary is M8.
+- Chat memory: `chat.History` keeps each user's last 6 messages (text only: what they typed and what Albie replied) for 10 minutes, in memory, so an answer to a follow-up question makes sense. Per user, never shared; a restart or 10 quiet minutes clears it. Failed runs are not remembered. Tool calls and results are not replayed, so drafts are not in it; Edit still sends the card text.
 - Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).

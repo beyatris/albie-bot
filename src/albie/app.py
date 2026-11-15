@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 from albie import chat_flow, receipt_flow
+from albie.chat import History
 from albie.config import Settings
 from albie.llm import LLM
 from albie.pending import PendingStore
@@ -108,6 +109,7 @@ def build_application(settings: Settings) -> Application:
         .build()
     )
     app.bot_data["pending"] = PendingStore()
+    app.bot_data["history"] = History()
     # Group -1 runs before every other handler; raising ApplicationHandlerStop drops the update.
     app.add_handler(TypeHandler(Update, make_allowlist_gate(settings.allowed_user_ids)), group=-1)
     app.add_handler(CommandHandler("ping", ping))

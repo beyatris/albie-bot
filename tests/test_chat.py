@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from albie import chat_flow, clock
-from albie.chat import MAX_ROUNDS
+from albie.chat import MAX_ROUNDS, History
 from albie.llm import HAIKU, SONNET, LLM
 from albie.pending import PendingStore
 from albie.sheets import SheetsClient
@@ -56,7 +56,7 @@ def make_llm(sheets, *replies):
 
 def ctx(sheets, llm):
     c = MagicMock()
-    c.bot_data = {"sheets": sheets, "llm": llm, "pending": PendingStore()}
+    c.bot_data = {"sheets": sheets, "llm": llm, "pending": PendingStore(), "history": History()}
     c.args = []
     return c
 
@@ -234,7 +234,7 @@ async def test_edit_sends_draft_and_correction_and_replaces_the_card(sheets):
     assert "What should I change" in q.message.reply_text.call_args.args[0]
 
     reply = await say(c, "10 lang pala")
-    sent = json.loads(client.messages.create.call_args_list[2].kwargs["messages"][0]["content"])
+    sent = json.loads(client.messages.create.call_args_list[2].kwargs["messages"][2]["content"])  # after the history
     assert "12 × Ensaymada" in sent["draft_being_corrected"] and sent["correction_request"] == "10 lang pala"
     (text, new_buttons), = cards(reply)
     assert "10 × Ensaymada" in text
@@ -311,3 +311,41 @@ async def test_week_summary_totals_come_from_the_sheet(sheets):
     out = json.loads(client.messages.create.call_args_list[1].kwargs["messages"][-1]["content"][0]["content"])
     assert out["sales_total"] == 540 and out["sales_by_product"]["Ensaymada"]["qty"] == 12
     assert out["expenses_by_category"] == {"ingredients": 1200}
+
+
+# ---------- memory of the conversation ----------
+
+async def test_a_reply_to_a_follow_up_question_sees_the_earlier_messages(sheets):
+    ask = final("Which price for pandesal?")
+    done = tools(("propose_sale", {"lines": [{"product": "pandesal", "qty": 100, "unit_price": 5}]}))
+    llm, client = make_llm(sheets, ask, done, final(""))
+    c = ctx(sheets, llm)
+    await say(c, "sold 100 pandesal")
+    reply = await say(c, "5 pesos")
+    second_call = client.messages.create.call_args_list[1].kwargs["messages"]
+    assert second_call[:3] == [  # the list grows after the call, so look at the start
+        {"role": "user", "content": "sold 100 pandesal"},
+        {"role": "assistant", "content": "Which price for pandesal?"},
+        {"role": "user", "content": "5 pesos"},
+    ]
+    (text, _), = cards(reply)
+    assert "100 × Pandesal @ ₱5.00" in text
+
+
+async def test_memory_is_per_user_and_expires(sheets):
+    llm, client = make_llm(sheets, final("Which price?"), final("ok"), final("ok"))
+    c = ctx(sheets, llm)
+    await say(c, "sold pandesal", user_id=111)
+    await say(c, "hello", user_id=222)  # the other user sees none of it
+    assert len(client.messages.create.call_args_list[1].kwargs["messages"]) == 1
+    c.bot_data["history"]._turns[111] = (clock.now() - timedelta(minutes=11), c.bot_data["history"].get(111))
+    await say(c, "5 pesos", user_id=111)  # too long ago: forgotten
+    assert len(client.messages.create.call_args_list[2].kwargs["messages"]) == 1
+
+
+async def test_memory_keeps_only_recent_turns_and_skips_failed_runs(sheets):
+    llm, client = make_llm(sheets, *[final(f"r{i}") for i in range(5)])
+    c = ctx(sheets, llm)
+    for i in range(5):
+        await say(c, f"m{i}")
+    assert len(client.messages.create.call_args_list[4].kwargs["messages"]) == 7  # 6 remembered + the new one

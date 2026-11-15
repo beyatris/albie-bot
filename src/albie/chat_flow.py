@@ -12,7 +12,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from albie import entries, receipt_flow
-from albie.chat import ChatResult, chat
+from albie.chat import ChatResult, History, chat
 from albie.entries import AdjustmentDraft, SaleDraft
 from albie.llm import LLM
 from albie.pending import Pending, PendingStore
@@ -59,18 +59,20 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     sheets: SheetsClient = context.bot_data["sheets"]
     llm: LLM = context.bot_data["llm"]
-    text = msg.text or ""
+    history: History = context.bot_data["history"]
+    original = text = msg.text or ""
     if editing is not None:
         # The model sees the draft and the correction, and proposes a corrected draft.
         text = json.dumps({
             "draft_being_corrected": entries.describe(editing.payload),
             "correction_request": text,
         })
-    result = await chat(llm, sheets, text)
+    result = await chat(llm, sheets, text, history.get(user_id))
     store.stop_edit(user_id)
     if result is None:
         await msg.reply_text(TROUBLE)
         return
+    history.add(user_id, original, result.reply)
     if result.reply:
         await msg.reply_text(result.reply)
     if editing is not None and result.proposals:
