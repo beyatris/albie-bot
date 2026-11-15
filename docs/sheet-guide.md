@@ -1,0 +1,174 @@
+# Filling in the Sheet
+
+You fill in three tabs by hand: **products**, **inventory** and **recipes**. The bot
+writes every other tab. Start the bot once first so it creates the tabs and header rows,
+then fill them in this order: products → inventory → recipes.
+
+## General rules
+
+- Row 1 is the header. Don't rename, reorder or delete header columns, and don't rename tabs.
+- One thing per row. Leave a cell blank if it doesn't apply.
+- IDs are short codes you make up, like `ensaymada` or `flour-ap`. Use lowercase, no spaces,
+  and never reuse or change an ID once the bot has logged anything with it (old sales and
+  stock rows point at it). To retire something, mark it inactive instead of deleting it.
+- Numbers are plain numbers: `25000`, not `25 kg` or `25,000g`. Prices are in pesos with no
+  `₱` sign: `45` or `45.50`.
+- Yes/no columns accept a checkbox, or `TRUE` / `FALSE`.
+- You can add your own columns to the **right** of the bot's columns, e.g. a "supplier"
+  column. The bot ignores them.
+- If a row has a mistake (a unit of `kg`, a word in a number column), the bot skips that row
+  and logs the tab, row number and column so you can fix it. The rest of the tab still works.
+
+## products
+
+What you sell. One row per product.
+
+| column | what to put | example |
+|---|---|---|
+| product_id | short code | `ensaymada` |
+| name | the name you use | `Ensaymada` |
+| aliases | other names people type, comma-separated | `ensay, ensaymada classic` |
+| default_price | usual selling price per piece, in PHP | `45` |
+| active | tick it while you still sell it | ☑ |
+
+Aliases help the bot understand Taglish and short names ("10 ensay kahapon"). Add spellings as
+you notice them.
+
+## inventory
+
+Ingredients and packaging. One row per thing you buy and use up.
+
+| column | what to put | example |
+|---|---|---|
+| item_id | short code | `flour-bread` |
+| name | the name you use | `Bread flour` |
+| aliases | names on receipts and in chat, comma-separated | `first class flour, harina` |
+| base_unit | `g`, `ml` or `pcs` only | `g` |
+| kind | `ingredient` or `packaging` | `ingredient` |
+| pack_size_base | how much one pack/sack/box holds, in the base unit | `25000` (a 25 kg sack) |
+| reorder_level | warn when stock falls below this, in the base unit | `10000` |
+| is_key | tick for items in the weekly count | ☑ |
+| last_counted_at | leave blank; the bot fills it in | |
+
+**Base units.** Everything is stored in grams, millilitres or pieces so the arithmetic is
+exact. Pick the unit you'd weigh or count it in:
+
+- solids (flour, sugar, butter, cheese): `g` — 1 kg = 1000 g
+- liquids (milk, oil, evaporated milk): `ml` — 1 L = 1000 ml
+- things you count (eggs, boxes, paper bags, labels): `pcs`
+
+Butter bought in 225 g bars is still `g`; put `225` in pack_size_base. A tray of 30 eggs is
+`pcs` with pack_size_base `30`.
+
+**Aliases matter for receipts.** Receipts say things like "FC FLR 25KG" or "BUTTER UNSALTED".
+Add the wording your suppliers print so the bot can match lines to the right item. If it
+can't match a line it suggests the closest item and asks you.
+
+## recipes
+
+How much of each inventory item goes into **one** piece of each product, packaging included.
+One row per product–item pair, so a product with six ingredients has six rows.
+
+| column | what to put | example |
+|---|---|---|
+| product_id | a product_id from **products** | `ensaymada` |
+| item_id | an item_id from **inventory** | `flour-bread` |
+| qty_base_per_unit | amount per **one** piece, in that item's base unit | `40` |
+| note | anything you want to remember | `includes dusting` |
+
+To get per-piece amounts, divide your batch recipe by the yield. A batch that uses 1000 g
+flour and makes 24 ensaymada is `1000 ÷ 24 = 41.67` g per piece. Decimals are fine.
+
+Example for one ensaymada:
+
+| product_id | item_id | qty_base_per_unit | note |
+|---|---|---|---|
+| ensaymada | flour-bread | 41.67 | |
+| ensaymada | butter | 15 | |
+| ensaymada | sugar | 10 | |
+| ensaymada | egg | 0.25 | 6 eggs per 24 |
+| ensaymada | cheese-quezo | 8 | topping |
+| ensaymada | box-single | 1 | packaging |
+
+When a sale is confirmed, the bot multiplies these amounts by the quantity sold and deducts
+them from stock. A product with no recipe rows still logs sales but doesn't move stock.
+
+### Keeping a lot of recipes tidy
+
+Every recipe goes in this one tab. The bot ignores any other tab, so don't split recipes
+across tabs. Even 30 products with 8 ingredients each is only about 240 rows.
+
+- **Group by product.** Row order doesn't matter, so keep each product's rows together.
+  Blank rows are skipped, so leave an empty row between products if it helps.
+- **No heading rows.** A row with just "ENSAYMADA" in it isn't valid. The bot skips it and
+  logs a warning every time it reads the tab. Use blank rows instead, or put labels in a
+  column of your own to the right.
+- **Let the Sheet do the dividing.** Add your own columns to the right, such as `batch_qty`
+  (column E) and `batch_yield` (column F), and make `qty_base_per_unit` a formula: `=E2/F2`.
+  Enter the batch recipe as you know it and the Sheet works out the amount per piece.
+  The bot reads the calculated number.
+
+  | product_id | item_id | qty_base_per_unit | note | batch_qty | batch_yield |
+  |---|---|---|---|---|---|
+  | ensaymada | flour-bread | `=E2/F2` | | 1000 | 24 |
+
+- **Filter to one product.** Data → Create a filter, then filter `product_id` to see one
+  recipe at a time.
+- **One row per ingredient per product.** Don't list the same ingredient twice for a
+  product. Add the amounts together into one row, or it may be deducted twice.
+
+## Product costing
+
+You can work out the ingredient and packaging cost of each product with formulas. Nothing
+needs to be copied: recipes already hold the amount per piece, and purchases hold what you
+paid. The bot doesn't calculate costing yet, so this is done in columns and a tab of your own.
+
+**1. A fallback price on inventory.** Add your own column **J** `price_per_base` to
+**inventory**: the price per gram, millilitre or piece. A ₱1,200 sack of 25,000 g is
+`=1200/25000` (₱0.048 per g). This is used for items you haven't bought through the bot yet.
+
+**2. A cost for each recipe line.** Add your own column **G** `line_cost` to **recipes**
+(after `batch_qty` and `batch_yield` if you use them):
+
+```
+=C2 * IFERROR(
+    SUMIFS(purchases!L:L, purchases!F:F, B2) / SUMIFS(purchases!J:J, purchases!F:F, B2),
+    XLOOKUP(B2, inventory!A:A, inventory!J:J)
+  )
+```
+
+This uses the average price per base unit from **purchases** (total paid ÷ total
+quantity). If the item has no purchases yet, it uses `price_per_base` from **inventory**.
+
+**3. A costing tab.** Create a tab named `costing` with one row per product:
+
+| column | header | formula (row 2) |
+|---|---|---|
+| A | product_id | type it, e.g. `ensaymada` |
+| B | name | `=XLOOKUP(A2, products!A:A, products!B:B)` |
+| C | cost_per_piece | `=SUMIFS(recipes!G:G, recipes!A:A, A2)` |
+| D | price | `=XLOOKUP(A2, products!A:A, products!D:D)` |
+| E | margin | `=IFERROR((D2-C2)/D2, "")`, formatted as % |
+
+Things to know:
+
+- **The cost covers ingredients and packaging only.** Labour, gas and electricity aren't
+  included. Add a fixed overhead per piece to column C if you want it.
+- **The price is your all-time average.** Recent price increases show up gradually.
+- **Only matched purchases count.** Receipt lines saved as expense only (blank item_id)
+  aren't included.
+- **Formulas use column letters.** If a later version of the bot adds a column to a tab,
+  your columns move one to the right, so update the formulas when you move them.
+
+## Tabs you don't edit
+
+- **stock_movements, sales, purchases**: never edit or delete rows. Fix mistakes through the
+  bot's undo/correction, which adds a reversing row.
+- **orders**: you may change things like the pickup date by hand. Typing dates is fine.
+- **daily_status, usage, meta**: bot bookkeeping. Leave them alone.
+
+## Starting stock
+
+Current stock is the sum of rows in **stock_movements**, so don't type opening amounts there
+by hand. Once inventory is filled in, record what you have on hand through the bot's stock
+count (Milestone 5), which writes the starting amounts as count corrections.

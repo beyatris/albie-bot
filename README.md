@@ -53,7 +53,8 @@ Google account). Only the Sheet you share with it is accessible.
 On first start the bot creates its tabs and header rows: products, inventory,
 recipes, stock_movements, sales, purchases, orders, daily_status, usage and meta.
 You fill in **products**, **inventory** and **recipes** by hand. The other tabs are
-written by the bot.
+written by the bot. See [docs/sheet-guide.md](docs/sheet-guide.md) for what goes in
+each column, with examples.
 
 Rules for editing the Sheet by hand:
 

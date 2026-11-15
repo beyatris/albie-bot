@@ -183,6 +183,7 @@ class Purchase(Row):
     confidence: Literal["high", "low"] = "high"
     reverses_purchase_id: str = ""
     user_id: int | None = None
+    category: str = ""  # expense category for the financial statements, e.g. "ingredients"
 
 
 class Order(Row):
