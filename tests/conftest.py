@@ -24,5 +24,12 @@ def context() -> MagicMock:
 
 
 @pytest.fixture
-def env() -> dict[str, str]:
-    return {"TELEGRAM_TOKEN": "123456:TEST-TOKEN", "ALLOWED_USER_IDS": "111, 222"}
+def env(tmp_path) -> dict[str, str]:
+    sa = tmp_path / "sa.json"
+    sa.write_text("{}")
+    return {
+        "TELEGRAM_TOKEN": "123456:TEST-TOKEN",
+        "ALLOWED_USER_IDS": "111, 222",
+        "GOOGLE_SA_JSON_PATH": str(sa),
+        "SHEET_ID": "sheet-123",
+    }

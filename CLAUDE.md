@@ -31,8 +31,18 @@ Telegram assistant for a small bakery with two users. The full brief is in
 
 - Config comes from environment variables. `.env` is loaded by `uv run --env-file` locally and by systemd `EnvironmentFile` in production. No dotenv library.
 - httpx/httpcore loggers are pinned to WARNING because request URLs contain the bot token.
-- Exit code 2 means bad config. systemd does not restart on it.
+- Exit code 2 means bad config or Sheet headers that don't match. systemd does not restart on it.
+- Business timezone is fixed at Asia/Manila in `albie/clock.py`. Always use `clock.now()` / `clock.today()`.
 - Pending actions live in memory with a 24h expiry. A restart drops unconfirmed drafts.
 - Edit button: the bot asks what to change, Haiku applies the reply to the draft, and a new Confirm card is shown.
 - Receipt lines that match no inventory item: suggest the closest match. If rejected, log as an expense only (blank item_id, no stock movement).
-- Still open: a `meta` tab for the form-row cursor, PTB JobQueue for scheduling, pydantic-settings, reversal rows in sales/purchases, Google Form layout (M6), "Same as usual" meaning (M7).
+- A `meta` tab (key, value) holds bot state such as the last processed form row.
+- sales and purchases are append-only too: undo/corrections are reversal rows (`reverses_*_id`).
+- Sheets: the row models in `sheets/models.py` ARE the schema (field order = column order).
+  Add new columns only at the end of a model; bootstrap appends them. Never rename or reorder.
+  Users may add their own columns to the right of the bot's; reads and bootstrap ignore them.
+- Date/timestamp fields use `SheetDate`/`Timestamp`, which also read Google's date serial
+  numbers (hand-typed dates). Never use bare `date`/`datetime` in row models.
+- All writes go through `SheetsClient.commit()`: one atomic batchUpdate under the lock, typed
+  cell values (text is never evaluated as a formula).
+- Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).

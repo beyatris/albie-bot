@@ -27,21 +27,58 @@ Send `/ping` to the bot. It should reply `pong`.
 
 The command menu (/sale, /receipt, ...) is set automatically when the bot starts.
 
-## 2. Find your Telegram user IDs
+## 2. Google Sheet and service account
 
-Each user opens the bot and sends `/start`. The bot ignores users who aren't allowlisted,
-but it logs their numeric ID:
+The bot reads and writes one Google Sheet using a service account (a robot
+Google account). Only the Sheet you share with it is accessible.
 
-```bash
-# locally: watch the terminal output; on the server:
-journalctl -u albie-bot | grep non-allowlisted
-```
+1. Go to <https://console.cloud.google.com/>, create a project (e.g. "albie-bot").
+2. **APIs & Services → Library**, search **Google Sheets API**, click **Enable**.
+3. **IAM & Admin → Service Accounts → Create service account.** Name it `albie-bot`.
+   Skip the optional role and user-access steps.
+4. Open the new service account → **Keys → Add key → Create new key → JSON**.
+   A `.json` file downloads. This is a credential: don't email it or commit it.
+5. Move it outside the repo and lock it down:
+   ```bash
+   mkdir -p ~/.config/albie && mv ~/Downloads/<file>.json ~/.config/albie/service-account.json
+   chmod 600 ~/.config/albie/service-account.json
+   ```
+   Set `GOOGLE_SA_JSON_PATH` in `.env` to that absolute path.
+6. Create a blank Google Sheet. Copy its ID from the URL
+   (`docs.google.com/spreadsheets/d/<SHEET_ID>/edit`) into `SHEET_ID`.
+7. Click **Share** on the Sheet, paste the service account's email
+   (the `client_email` in the JSON, ending in `iam.gserviceaccount.com`),
+   give it **Editor**, untick "Notify people", and share.
 
-Put the IDs, comma-separated, in `ALLOWED_USER_IDS` and restart the bot.
+On first start the bot creates its tabs and header rows: products, inventory,
+recipes, stock_movements, sales, purchases, orders, daily_status, usage and meta.
+You fill in **products**, **inventory** and **recipes** by hand. The other tabs are
+written by the bot.
 
-## 3. Google Sheets service account
+Rules for editing the Sheet by hand:
 
-Covered in milestone 2.
+- Don't rename tabs, or rename or reorder header columns. The bot refuses to start
+  (exit code 2, with a log message saying which tab) rather than guess.
+- You may add your own extra tabs, and your own columns to the **right** of the bot's
+  columns in any tab. If a later version adds a column, the bot will ask you to move
+  yours one place to the right.
+- Typing dates by hand is fine (e.g. changing an order's pickup date).
+- Don't edit or delete rows in **stock_movements**, **sales** or **purchases**. To fix
+  a mistake, use the bot's undo/correction, which adds a reversing row.
+- Rows the bot can't understand (e.g. a unit of `kilos` instead of `g`) are skipped and
+  logged with the tab, row number and column, so you can fix them.
+
+## 3. Find your Telegram user IDs
+
+`ALLOWED_USER_IDS` can't be empty, so start with a placeholder:
+
+1. Set `ALLOWED_USER_IDS=0` in `.env` (0 matches nobody) and start the bot.
+2. Each person opens the bot and sends `/start`. The bot doesn't reply, but it logs:
+   ```
+   {"level": "INFO", "msg": "ignored update from non-allowlisted user", "user_id": 123456789, ...}
+   ```
+   On the server: `journalctl -u albie-bot | grep non-allowlisted`
+3. Put the IDs, comma-separated, in `ALLOWED_USER_IDS` and restart. `/ping` should reply `pong`.
 
 ## 4. Server setup (Ubuntu VPS)
 
@@ -100,6 +137,8 @@ export PATH="$HOME/.local/bin:$PATH"
 git clone <repo-url> /opt/albie-bot && cd /opt/albie-bot
 uv sync --frozen --no-dev
 cp .env.example .env && chmod 600 .env && nano .env
+# copy the service account JSON to the server (e.g. scp it to /opt/albie-bot/secrets/),
+# chmod 600 it, and point GOOGLE_SA_JSON_PATH at it
 exit
 
 sudo cp /opt/albie-bot/deploy/albie-bot.service /etc/systemd/system/
@@ -115,8 +154,9 @@ journalctl -u albie-bot -f            # live logs (JSON, one line per event)
 journalctl -u albie-bot -p err        # errors only
 ```
 
-The service restarts on failure. It does not restart if the config is invalid
-(exit code 2), so check the logs and fix `.env`.
+The service restarts on failure. It does not restart on exit code 2 (invalid
+`.env` or Sheet headers that don't match), because a person has to fix those.
+Check the logs, fix it, then `sudo systemctl restart albie-bot`.
 
 ## 6. Deploying updates
 

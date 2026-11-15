@@ -6,11 +6,11 @@ EnvironmentFile in production, so this module only reads os.environ.
 
 import os
 from collections.abc import Mapping
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, field_validator
 
-REQUIRED = ("TELEGRAM_TOKEN", "ALLOWED_USER_IDS")
+REQUIRED = ("TELEGRAM_TOKEN", "ALLOWED_USER_IDS", "GOOGLE_SA_JSON_PATH", "SHEET_ID")
 
 
 class ConfigError(Exception):
@@ -22,8 +22,9 @@ class Settings(BaseModel):
 
     telegram_token: SecretStr
     allowed_user_ids: frozenset[int]
+    google_sa_json_path: Path
+    sheet_id: str
     log_level: str = "INFO"
-    timezone: str = "Asia/Manila"
 
     @field_validator("allowed_user_ids", mode="before")
     @classmethod
@@ -43,18 +44,12 @@ class Settings(BaseModel):
             raise ValueError("must be DEBUG, INFO, WARNING or ERROR")
         return level
 
-    @field_validator("timezone")
+    @field_validator("google_sa_json_path")
     @classmethod
-    def _check_tz(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except ZoneInfoNotFoundError as exc:
-            raise ValueError(f"unknown timezone {value!r}") from exc
+    def _check_sa_file(cls, value: Path) -> Path:
+        if not value.is_file():
+            raise ValueError("service account file not found")
         return value
-
-    @property
-    def tz(self) -> ZoneInfo:
-        return ZoneInfo(self.timezone)
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -66,8 +61,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     raw = {
         "telegram_token": env["TELEGRAM_TOKEN"].strip(),
         "allowed_user_ids": env["ALLOWED_USER_IDS"],
+        "google_sa_json_path": env["GOOGLE_SA_JSON_PATH"].strip(),
+        "sheet_id": env["SHEET_ID"].strip(),
     }
-    for key in ("LOG_LEVEL", "TIMEZONE"):
+    for key in ("LOG_LEVEL",):
         if env.get(key, "").strip():
             raw[key.lower()] = env[key].strip()
 

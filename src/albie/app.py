@@ -1,5 +1,6 @@
 """Builds the Telegram Application: allowlist, handlers, command menu, shutdown hooks."""
 
+import asyncio
 import logging
 
 from telegram import Bot, BotCommand, Update
@@ -13,6 +14,7 @@ from telegram.ext import (
 )
 
 from albie.config import Settings
+from albie.sheets import SheetsClient
 
 log = logging.getLogger(__name__)
 
@@ -72,9 +74,17 @@ async def set_commands(bot: Bot) -> None:
     await bot.set_my_commands(COMMANDS)
 
 
-async def _post_init(app: Application) -> None:
-    await set_commands(app.bot)
-    log.info("bot started", extra={"bot_username": app.bot.username})
+def make_post_init(settings: Settings):
+    async def post_init(app: Application) -> None:
+        sheets = await asyncio.to_thread(
+            SheetsClient.connect, str(settings.google_sa_json_path), settings.sheet_id
+        )
+        await sheets.bootstrap()
+        app.bot_data["sheets"] = sheets
+        await set_commands(app.bot)
+        log.info("bot started", extra={"bot_username": app.bot.username})
+
+    return post_init
 
 
 async def _post_shutdown(app: Application) -> None:
@@ -85,7 +95,7 @@ def build_application(settings: Settings) -> Application:
     app = (
         ApplicationBuilder()
         .token(settings.telegram_token.get_secret_value())
-        .post_init(_post_init)
+        .post_init(make_post_init(settings))
         .post_shutdown(_post_shutdown)
         .build()
     )

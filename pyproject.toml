@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Telegram assistant for a small bakery"
 requires-python = ">=3.12"
 dependencies = [
+    "gspread>=6",
     "pydantic>=2",
     "python-telegram-bot>=21",
 ]
