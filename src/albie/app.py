@@ -17,7 +17,7 @@ from telegram.ext import (
     filters,
 )
 
-from albie import receipt_flow
+from albie import chat_flow, receipt_flow
 from albie.config import Settings
 from albie.llm import LLM
 from albie.pending import PendingStore
@@ -37,7 +37,7 @@ COMMANDS = [
 ]
 
 # Commands in the menu that later milestones will implement.
-NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt"}
+NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt", "sale", "stock"}
 
 
 def make_allowlist_gate(allowed: frozenset[int]):
@@ -113,9 +113,12 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CommandHandler("ping", ping))
     app.add_handler(CommandHandler(["start", "help"], start))
     app.add_handler(CommandHandler("receipt", receipt_flow.on_receipt_command))
+    app.add_handler(CommandHandler("sale", chat_flow.on_sale_command))
+    app.add_handler(CommandHandler("stock", chat_flow.on_stock_command))
     app.add_handler(CommandHandler(sorted(NOT_YET_BUILT), not_yet_built))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, receipt_flow.on_photo))
     app.add_handler(CallbackQueryHandler(receipt_flow.on_callback, pattern=r"^rc:"))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receipt_flow.on_text))
+    app.add_handler(CallbackQueryHandler(chat_flow.on_callback, pattern=r"^ch:"))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_flow.on_text))
     app.add_error_handler(on_error)
     return app

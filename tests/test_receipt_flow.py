@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import anthropic
 import pytest
 
-from albie import receipt_flow
+from albie import chat_flow, receipt_flow
 from albie.llm import HAIKU, SONNET, LLM
 from albie.pending import PendingStore
 from albie.receipts import ReceiptExtraction
@@ -260,7 +260,7 @@ async def test_edit_flow_applies_reply_and_shows_new_card(sheets):
     assert "What should I change" in q.message.reply_text.call_args.args[0]
 
     msg = make_update(111, text="vendor is SM Savemore")
-    await receipt_flow.on_text(msg, c)
+    await chat_flow.on_text(msg, c)
     card = msg.effective_message.reply_text.call_args
     assert "SM Savemore" in card.args[0]
     sent = json.loads(client.messages.create.call_args.kwargs["messages"][0]["content"][0]["text"])
@@ -286,21 +286,13 @@ async def test_dropping_a_line_in_an_edit_retotals_the_receipt(sheets):
     up, q = callback(buttons[1])
     await receipt_flow.on_callback(up, c)
     msg = make_update(111, text="drop the second line")
-    await receipt_flow.on_text(msg, c)
+    await chat_flow.on_text(msg, c)
     card = msg.effective_message.reply_text.call_args
     up, q = callback(card.kwargs["reply_markup"].inline_keyboard[0][0].callback_data)
     await receipt_flow.on_callback(up, c)
     rows = await sheets.read(Purchase)
     assert len(rows) == 1
     assert rows[0].receipt_total == rows[0].line_total  # only the kept line is totaled
-
-
-async def test_plain_text_without_pending_edit_is_ignored(sheets):
-    llm, client = make_llm(sheets)
-    msg = make_update(111, text="hello")
-    await receipt_flow.on_text(msg, ctx(sheets, llm))
-    msg.effective_message.reply_text.assert_not_called()
-    client.messages.create.assert_not_called()
 
 
 async def test_photo_reference_is_saved_and_survives_an_edit(sheets):
@@ -312,7 +304,7 @@ async def test_photo_reference_is_saved_and_survives_an_edit(sheets):
     up, _ = callback(buttons[1])
     await receipt_flow.on_callback(up, c)
     msg = make_update(111, text="no change")
-    await receipt_flow.on_text(msg, c)
+    await chat_flow.on_text(msg, c)
     new_ok = msg.effective_message.reply_text.call_args.kwargs["reply_markup"].inline_keyboard[0][0].callback_data
     up, _ = callback(new_ok)
     await receipt_flow.on_callback(up, c)

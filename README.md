@@ -15,7 +15,7 @@ uv run pytest
 uv run --env-file .env python -m albie
 ```
 
-Send `/ping` to the bot. It should reply `pong`. Send a photo of a receipt to try receipts.
+Send `/ping` to the bot. It should reply `pong`. Send a photo of a receipt to try receipts, or type things like `sold 12 ensaymada @ 45`, `bought 25kg flour 1200` or `how much butter do we have?`.
 
 ## 1. Create the bot (BotFather)
 

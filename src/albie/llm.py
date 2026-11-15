@@ -124,6 +124,36 @@ class LLM:
         await self._log_usage(model, purpose, response, started, value is not None)
         return value
 
+    async def turn(
+        self,
+        model: str,
+        *,
+        purpose: str,
+        system: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        schema: type[BaseModel],
+        max_tokens: int,
+    ) -> Any | None:
+        """One round of a tool-use conversation. The final answer must fit `schema`; the caller
+        validates it. Returns the raw response, or None if the API call failed. Always logged."""
+        started = time.monotonic()
+        response = None
+        try:
+            response = await self._client.messages.create(
+                model=model,
+                max_tokens=max_tokens,
+                system=system,
+                messages=messages,
+                tools=tools,
+                output_config={"effort": "low", "format": {"type": "json_schema", "schema": self._schema(schema)}},
+            )
+        except anthropic.APIError as exc:
+            log.error("model call failed", extra={"model": model, "error": type(exc).__name__})
+        ok = response is not None and response.stop_reason in ("end_turn", "tool_use")
+        await self._log_usage(model, purpose, response, started, ok)
+        return response
+
     async def _log_usage(self, model: str, purpose: str, response: Any, started: float, ok: bool) -> None:
         usage = getattr(response, "usage", None)
         tokens_in = getattr(usage, "input_tokens", 0) or 0

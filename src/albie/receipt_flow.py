@@ -44,7 +44,7 @@ def _keyboard(pending: Pending) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-async def _show(target: Message, pending: Pending, *, edit: bool) -> None:
+async def show(target: Message, pending: Pending, *, edit: bool) -> None:
     text, markup = receipts.render(pending.payload), _keyboard(pending)
     if edit:
         await target.edit_text(text, reply_markup=markup)
@@ -101,7 +101,7 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         result.value, tabs[InventoryItem], flagged=result.flagged, existing=tabs[Purchase],  # type: ignore[arg-type]
         photo=_photo_ref(msg),
     )
-    await _show(status, store.add("receipt", draft), edit=True)
+    await show(status, store.add("receipt", draft), edit=True)
 
 
 async def on_receipt_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -161,7 +161,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
     elif action == "rj":
         if receipts.reject_line(pending.payload, int(rest[0])):
-            await _show(query.message, pending, edit=True)
+            await show(query.message, pending, edit=True)
     elif action == "ok":
         await _confirm(query, context, pending, user_id)
 
@@ -187,14 +187,10 @@ async def _confirm(query: Any, context: ContextTypes.DEFAULT_TYPE, pending: Pend
     )
 
 
-async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Free text. For now it only answers an Edit prompt; the tool-use loop arrives in M4."""
+async def apply_edit(update: Update, context: ContextTypes.DEFAULT_TYPE, pending: Pending) -> None:
+    """The user's reply to an Edit prompt on a receipt card: apply it and show a new card."""
     store: PendingStore = context.bot_data["pending"]
     user_id = update.effective_user.id
-    draft_id = store.editing(user_id)
-    pending = store.get(draft_id) if draft_id else None
-    if pending is None:
-        return
     llm: LLM = context.bot_data["llm"]
     draft: ReceiptDraft = pending.payload
     request = json.dumps({"draft": draft.ext.model_dump(mode="json"), "correction_request": update.effective_message.text})
@@ -212,4 +208,4 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     edited.duplicate = draft.duplicate
     store.take(pending.draft_id)  # the old card is superseded by the new one
     store.stop_edit(user_id)
-    await _show(update.effective_message, store.add("receipt", edited), edit=False)
+    await show(update.effective_message, store.add("receipt", edited), edit=False)
