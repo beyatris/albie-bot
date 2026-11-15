@@ -9,6 +9,7 @@ import pytest
 
 from albie import chat_flow, receipt_flow
 from albie.llm import HAIKU, SONNET, LLM
+from albie.chat import History
 from albie.pending import PendingStore
 from albie.receipts import ReceiptExtraction
 from albie.sheets import SheetsClient
@@ -132,7 +133,7 @@ def photo_update(user_id=111):
 
 def ctx(sheets, llm):
     c = MagicMock()
-    c.bot_data = {"sheets": sheets, "llm": llm, "pending": PendingStore()}
+    c.bot_data = {"sheets": sheets, "llm": llm, "pending": PendingStore(), "history": History()}
     return c
 
 

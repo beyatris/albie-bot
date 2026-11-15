@@ -56,6 +56,9 @@ class History:
             return []
         return list(entry[1])
 
+    def clear(self, user_id: int) -> None:
+        self._turns.pop(user_id, None)
+
     def add(self, user_id: int, user_text: str, reply: str) -> None:
         turns = self.get(user_id) + [
             {"role": "user", "content": user_text},

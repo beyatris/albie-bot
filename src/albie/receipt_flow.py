@@ -152,6 +152,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     if action == "no":
         store.stop_edit(user_id)
+        context.bot_data["history"].clear(user_id)
         await query.edit_message_text("Cancelled. Nothing was saved.")
     elif action == "ed":
         store.start_edit(user_id, draft_id)
@@ -179,6 +180,7 @@ async def _confirm(query: Any, context: ContextTypes.DEFAULT_TYPE, pending: Pend
         await query.message.reply_text("I couldn't save that to the Sheet. Nothing was written. Tap Confirm to try again.")
         return
     store.stop_edit(user_id)
+    context.bot_data["history"].clear(user_id)
     lines = draft.lines()
     moved = sum(1 for ln in lines if ln.moves_stock)
     log.info("receipt saved", extra={"receipt_id": draft.receipt_id, "lines": len(lines), "stock_moves": moved})

@@ -349,3 +349,92 @@ async def test_memory_keeps_only_recent_turns_and_skips_failed_runs(sheets):
     for i in range(5):
         await say(c, f"m{i}")
     assert len(client.messages.create.call_args_list[4].kwargs["messages"]) == 7  # 6 remembered + the new one
+
+
+# ---------- safer matching and warnings ----------
+
+async def add_crinkles(sheets):
+    await sheets.commit(appends=[
+        Product(product_id="crinkles-10", name="Chocolate Crinkles 10pcs", aliases="10pc crinkles", default_price=D(150)),
+        Product(product_id="crinkles-35", name="Chocolate Crinkles 35pcs", aliases="35pc crinkles", default_price=D(480)),
+    ])
+
+
+async def test_similar_product_names_are_never_guessed(sheets):
+    await add_crinkles(sheets)
+    llm, client = make_llm(sheets, tools(("propose_sale", {"lines": [{"product": "Chocolate Crinkles 30pcs", "qty": 2}]})), final("Which one?"))
+    reply = await say(ctx(sheets, llm), "sold 2 crinkles 30pcs")
+    error = client.messages.create.call_args_list[1].kwargs["messages"][-1]["content"][0]
+    assert error["is_error"] and "No exact match" in error["content"] and "Ask the user" in error["content"]
+    assert cards(reply) == [] and await sheets.read(Sale) == []
+
+
+async def test_exact_alias_and_plain_typos_still_match(sheets):
+    await add_crinkles(sheets)
+    llm, _ = make_llm(sheets, tools(("propose_sale", {"lines": [
+        {"product": "35pc crinkles", "qty": 1}, {"product": "ensaymadda", "qty": 2}]})), final(""))
+    (text, _), = cards(await say(ctx(sheets, llm), "sold"))
+    assert "Chocolate Crinkles 35pcs @ ₱480.00" in text and "2 × Ensaymada" in text
+
+
+async def test_inventory_guess_for_an_adjustment_must_be_confirmed_by_the_user(sheets):
+    llm, client = make_llm(sheets, tools(("propose_stock_adjustment", {"item": "bread flr", "mode": "remove", "qty": 1, "unit": "kg"})), final("Bread flour?"))
+    reply = await say(ctx(sheets, llm), "used 1kg bread flr")
+    error = client.messages.create.call_args_list[1].kwargs["messages"][-1]["content"][0]["content"]
+    assert "No exact match" in error and "Closest is 'Bread flour'" in error and cards(reply) == []
+
+
+async def test_removing_more_than_the_records_show_warns(sheets):
+    llm, _ = make_llm(sheets, tools(("propose_stock_adjustment", {"item": "butter", "mode": "remove", "qty": 5, "unit": "kg"})), final(""))
+    (text, _), = cards(await say(ctx(sheets, llm), "used 5kg butter"))
+    assert "Now -3.5 kg" in text.replace("−", "-") and "below zero" in text
+
+
+async def test_old_dates_and_huge_quantities_are_flagged(sheets):
+    await sheets.commit(appends=[Sale(sale_date=clock.today(), product_id="ensaymada", qty=D(12), unit_price=D(45), total=D(540), source="text",
+                                      created_at=clock.now() - timedelta(days=1))])
+    old = (clock.today() - timedelta(days=200)).isoformat()
+    llm, _ = make_llm(sheets, tools(("propose_sale", {"date": old, "lines": [{"product": "ensaymada", "qty": 120}]})), final(""))
+    (text, _), = cards(await say(ctx(sheets, llm), "sold 120 ensaymada"))
+    assert "200 days ago" in text and "far more than ever sold at once" in text
+
+
+async def test_count_is_redone_if_stock_changed_before_confirm(sheets):
+    llm, _ = make_llm(sheets, tools(("propose_stock_adjustment", {"item": "butter", "mode": "count", "qty": 1.2, "unit": "kg"})), final(""))
+    c = ctx(sheets, llm)
+    (_, buttons), = cards(await say(c, "butter 1.2kg"))
+    # meanwhile 400 g of butter is used elsewhere
+    await sheets.commit(appends=[StockMovement(effective_date=clock.today(), item_id="butter", qty_delta_base=D(-400), reason="adjustment")])
+    q = await tap(c, buttons[0])
+    assert (await sheets.read(StockMovement))[-1].qty_delta_base == D(100)  # records fell to 1100 g, so reaching the counted 1200 g is +100
+    assert "had changed" in q.edit_message_text.call_args.args[0]
+
+
+# ---------- conversation edges ----------
+
+async def test_edit_that_becomes_a_question_keeps_the_draft_in_memory(sheets):
+    propose = tools(("propose_sale", {"lines": [{"product": "ensaymada", "qty": 12, "unit_price": 45}]}))
+    llm, client = make_llm(sheets, propose, final(""), final("Which product do you mean?"), final(""))
+    c = ctx(sheets, llm)
+    (_, buttons), = cards(await say(c, "sold 12 ensaymada @ 45"))
+    await tap(c, buttons[1])
+    await say(c, "change the product")  # model asks a question instead of a new draft
+    await say(c, "the cheese one")
+    sent = client.messages.create.call_args_list[3].kwargs["messages"]
+    assert "12 × Ensaymada" in sent[-3]["content"] and sent[-1]["content"] == "the cheese one"
+    assert len(buttons) == 3 and (await tap(c, buttons[0])).edit_message_text.called  # old card still works
+
+
+async def test_confirm_and_cancel_end_the_topic(sheets):
+    llm, client = make_llm(sheets, tools(("propose_sale", {"lines": [{"product": "ensaymada", "qty": 1}]})), final(""), final("ok"))
+    c = ctx(sheets, llm)
+    (_, buttons), = cards(await say(c, "sold 1 ensaymada"))
+    await tap(c, buttons[0])
+    await say(c, "make that 10")
+    assert len(client.messages.create.call_args_list[2].kwargs["messages"]) == 1  # no memory of the confirmed sale
+
+
+async def test_voice_notes_and_stickers_get_a_reply(sheets):
+    msg = make_update(111)
+    await chat_flow.on_unsupported(msg, ctx(sheets, make_llm(sheets)[0]))
+    assert "text messages and photos" in msg.effective_message.reply_text.call_args.args[0]

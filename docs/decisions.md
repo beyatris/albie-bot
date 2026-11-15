@@ -43,4 +43,9 @@ Design decisions made while building, beyond the brief in `proposal.md`. Add new
 - M4 sales write only the `sales` row. Ingredient deduction through recipes arrives with M5.
 - `/stock [item]` answers straight from the Sheet with no model call. `/sale` only shows examples. `get_week_summary` returns plain totals; the written summary is M8.
 - Chat memory: `chat.History` keeps each user's last 6 messages (text only: what they typed and what Albie replied) for 10 minutes, in memory, so an answer to a follow-up question makes sense. Per user, never shared; a restart or 10 quiet minutes clears it. Failed runs are not remembered. Tool calls and results are not replayed, so drafts are not in it; Edit still sends the card text.
+- Matching on typed sales/adjustments is strict: exact name/alias, or a typo-level guess only when the digits agree ("10pcs" is never read as "35pcs") and no other product is within 0.05. Anything else goes back to the model as "closest is X, ask the user". Receipts keep their veto buttons.
+- Warnings on sale/adjustment cards (never block): same sale in the last 10 min, dated over 30 days back, a line over 5x the biggest earlier sale of that product, and stock that would go below zero.
+- A count means "stock is now X": at Confirm the difference is recomputed against current records, and the confirmation says so if it changed.
+- Chat memory is cleared when a card is confirmed or cancelled. When a user taps Edit and the model asks a question instead, the draft text stays in memory for the answer.
+- Voice notes, stickers and non-image files get a short "text and photos only" reply. Edited messages are still not delivered (ALLOWED_UPDATES). Not done on purpose: partial sale cards when one line fails (a half-right card is too easy to confirm), and undo (not in the brief's tool list).
 - Still open: PTB JobQueue for scheduling, pydantic-settings, Google Form layout (M6), "Same as usual" meaning (M7).

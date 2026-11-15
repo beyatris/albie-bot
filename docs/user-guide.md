@@ -45,6 +45,8 @@ sold:
 - If you don't give a price, Albie uses the product's usual price from the Sheet. If there isn't one, it asks.
 - Say a date ("yesterday", "last Friday") to record a sale for a past day. Future dates are refused.
 - Products sold in different box sizes are separate products. "15 10pc crinkles" means 15 of the 10-piece product.
+- If a name is close to a product but not the same, Albie asks which one you mean instead of guessing.
+- A ⚠️ on the card means check it: a date over 30 days back, or a quantity far bigger than you've ever sold at once. Typo? Cancel and resend.
 - If you send the same sale twice within 10 minutes, the second card shows a warning. It is not blocked, so cancel it if it's a repeat.
 
 ## Logging a purchase

@@ -60,19 +60,19 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     sheets: SheetsClient = context.bot_data["sheets"]
     llm: LLM = context.bot_data["llm"]
     history: History = context.bot_data["history"]
-    original = text = msg.text or ""
+    text = msg.text or ""
     if editing is not None:
         # The model sees the draft and the correction, and proposes a corrected draft.
         text = json.dumps({
             "draft_being_corrected": entries.describe(editing.payload),
             "correction_request": text,
-        })
+        }, ensure_ascii=False)
     result = await chat(llm, sheets, text, history.get(user_id))
     store.stop_edit(user_id)
     if result is None:
         await msg.reply_text(TROUBLE)
         return
-    history.add(user_id, original, result.reply)
+    history.add(user_id, text, result.reply)  # when editing, text includes the draft
     if result.reply:
         await msg.reply_text(result.reply)
     if editing is not None and result.proposals:
@@ -110,6 +110,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     if action == "no":
         store.stop_edit(user_id)
+        context.bot_data["history"].clear(user_id)
         await query.edit_message_text("Cancelled. Nothing was saved.")
     elif action == "ed":
         store.start_edit(user_id, draft_id)
@@ -122,20 +123,35 @@ async def _confirm(query: Any, context: ContextTypes.DEFAULT_TYPE, pending: Pend
     sheets: SheetsClient = context.bot_data["sheets"]
     store: PendingStore = context.bot_data["pending"]
     draft = pending.payload
-    if isinstance(draft, SaleDraft):
-        appends, updates = entries.build_sale_rows(draft, user_id), []
-        done = f"✅ Saved: {len(appends)} sale line(s), ₱{draft.total:,.2f}."
-    else:
-        assert isinstance(draft, AdjustmentDraft)
-        appends, updates = entries.build_adjustment_rows(draft, user_id)
-        done = f"✅ Saved: {draft.item.name} is now {entries.fmt_qty(draft.before + draft.delta_base, draft.item.base_unit)}."
+    changed = False
     try:
+        if isinstance(draft, SaleDraft):
+            appends, updates = entries.build_sale_rows(draft, user_id), []
+        else:
+            assert isinstance(draft, AdjustmentDraft)
+            if draft.counted is not None:  # other stock changes may have landed since the card was made
+                changed = entries.refresh_count(draft, await sheets.read(StockMovement))
+            appends, updates = entries.build_adjustment_rows(draft, user_id)
         await sheets.commit(appends=appends, updates=updates)
     except Exception:
         store.restore(pending)  # the write is atomic, so nothing landed; let them tap again
         log.exception("commit failed", extra={"kind": pending.kind})
         await query.message.reply_text("I couldn't save that to the Sheet. Nothing was written. Tap Confirm to try again.")
         return
+    if isinstance(draft, SaleDraft):
+        done = f"✅ Saved: {len(appends)} sale line(s), ₱{draft.total:,.2f}."
+    else:
+        done = f"✅ Saved: {draft.item.name} is now {entries.fmt_qty(draft.before + draft.delta_base, draft.item.base_unit)}."
+        if changed:
+            done += f"\nStock had changed since the card, so I recorded {entries.fmt_qty(draft.delta_base, draft.item.base_unit)} to reach your count."
     store.stop_edit(user_id)
+    context.bot_data["history"].clear(user_id)  # done with that topic
     log.info("entry saved", extra={"kind": pending.kind, "rows": len(appends)})
     await query.edit_message_text(done)
+
+
+async def on_unsupported(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Voice notes, stickers, files and the like: say so instead of staying silent."""
+    await update.effective_message.reply_text(
+        "I can only read text messages and photos of receipts. Please type it out or send a photo."
+    )

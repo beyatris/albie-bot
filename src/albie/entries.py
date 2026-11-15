@@ -5,6 +5,7 @@ The model only fills in the tool inputs below. Every price total, unit conversio
 figure is computed here.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -21,6 +22,10 @@ from albie.sheets.models import InventoryItem, Product, Purchase, Sale, StockMov
 Date = date  # fields named `date` shadow the type inside the class body
 PRODUCT_MATCH = 0.85
 DUPLICATE_WINDOW = timedelta(minutes=10)
+OLD_DATE_DAYS = 30  # warn on cards dated further back than this
+BIG_SALE_FACTOR = 5  # warn when a line is this many times the biggest earlier sale of the product
+NEAR_MATCH = 0.6
+MATCH_MARGIN = 0.05
 
 # ---------- what the model sends to the tools ----------
 
@@ -80,21 +85,37 @@ def _when(day: date) -> str:
 # ---------- products ----------
 
 
-def match_product(name: str, products: list[Product]) -> Product | None:
+def _digits(text: str) -> list[str]:
+    return re.findall(r"\d+", text)
+
+
+def match_product(name: str, products: list[Product]) -> tuple[Product | None, Product | None]:
+    """(match, near). A match is an exact name/alias, or a typo-level guess that is safe: the
+    numbers in the name agree ("10pcs" is never read as "35pcs") and no other product is close.
+    Otherwise match is None, and near is the closest product to ask the user about, if any."""
     want = normalise(name)
-    best: tuple[float, Product | None] = (0.0, None)
+    scored: list[tuple[float, str, Product]] = []
     for product in products:
         if not product.active or product.kind != "product":
             continue
+        best: tuple[float, str] = (0.0, "")
         for cand in (normalise(x) for x in [product.name, *product.aliases.split(",")]):
             if not cand:
                 continue
             if cand == want:
-                return product
+                return product, None
             score = SequenceMatcher(None, want, cand).ratio()
             if score > best[0]:
-                best = (score, product)
-    return best[1] if best[0] >= PRODUCT_MATCH else None
+                best = (score, cand)
+        scored.append((best[0], best[1], product))
+    scored.sort(key=lambda t: t[0], reverse=True)
+    if not scored:
+        return None, None
+    top_score, top_cand, top = scored[0]
+    runner_up = scored[1][0] if len(scored) > 1 else 0.0
+    if top_score >= PRODUCT_MATCH and _digits(want) == _digits(top_cand) and top_score - runner_up >= MATCH_MARGIN:
+        return top, None
+    return None, (top if top_score >= NEAR_MATCH else None)
 
 
 def sellable_names(products: list[Product]) -> list[str]:
@@ -142,14 +163,26 @@ def make_sale_draft(
         return f"{day.isoformat()} is in the future. Ask the user which date they mean."
     lines: list[SaleLine] = []
     for raw in args.lines:
-        product = match_product(raw.product, products)
+        product, near = match_product(raw.product, products)
         if product is None:
+            if near is not None:
+                return (
+                    f"No exact match for '{raw.product}'. Closest is '{near.name}'. Ask the user if they mean it; "
+                    f"don't guess. Known products: {', '.join(sellable_names(products))}."
+                )
             return f"No product matches '{raw.product}'. Known products: {', '.join(sellable_names(products))}."
         price = raw.unit_price if raw.unit_price is not None else product.default_price
         if price is None:
             return f"{product.name} has no default price and the user gave none. Ask for the price."
         lines.append(SaleLine(product, raw.qty, price))
     draft = SaleDraft(day, lines, args.note)
+    draft.warnings += _old_date_warning(day)
+    for ln in lines:
+        earlier = [x.qty for x in existing if x.product_id == ln.product.product_id and not x.reverses_sale_id]
+        if earlier and ln.qty > BIG_SALE_FACTOR * max(earlier):
+            draft.warnings.append(
+                f"{_qty(ln.qty)} {ln.product.name} is far more than ever sold at once (biggest so far: {_qty(max(earlier))}). Typo?"
+            )
     cutoff = clock.now() - DUPLICATE_WINDOW
     recent = [s for s in existing if s.created_at >= cutoff and not s.reverses_sale_id and s.sale_date == day]
     if any(
@@ -159,6 +192,11 @@ def make_sale_draft(
     ):
         draft.warnings.append("The same sale was logged in the last 10 minutes. Cancel this if it's a repeat.")
     return draft
+
+
+def _old_date_warning(day: date) -> list[str]:
+    age = (clock.today() - day).days
+    return [f"This is dated {age} days ago. Check the date."] if age > OLD_DATE_DAYS else []
 
 
 def render_sale(draft: SaleDraft) -> str:
@@ -258,6 +296,7 @@ class AdjustmentDraft:
     before: Decimal
     counted: Decimal | None = None  # set in count mode: the new stock level
     note: str = ""
+    warnings: list[str] = field(default_factory=list)
 
 
 def make_adjustment_draft(
@@ -266,9 +305,14 @@ def make_adjustment_draft(
     day = args.date or clock.today()
     if day > clock.today():
         return f"{day.isoformat()} is in the future. Ask the user which date they mean."
-    item, _ = match_item(args.item, items)
+    item, exact = match_item(args.item, items)
     if item is None:
         return f"No inventory item matches '{args.item}'. Known items: {', '.join(i.name for i in items)}."
+    if not exact:
+        return (
+            f"No exact match for '{args.item}'. Closest is '{item.name}'. Ask the user if they mean it; "
+            f"don't guess. Known items: {', '.join(i.name for i in items)}."
+        )
     if args.qty == 0:
         qty_base = Decimal(0)
         if args.mode != "count":
@@ -281,9 +325,29 @@ def make_adjustment_draft(
         qty_base = converted
     before = stock_levels(movements).get(item.item_id, Decimal(0))
     if args.mode == "count":
-        return AdjustmentDraft(item, qty_base - before, "count_correction", day, before, qty_base, args.note)
-    delta = qty_base if args.mode == "add" else -qty_base
-    return AdjustmentDraft(item, delta, args.reason, day, before, None, args.note)
+        draft = AdjustmentDraft(item, qty_base - before, "count_correction", day, before, qty_base, args.note)
+    else:
+        delta = qty_base if args.mode == "add" else -qty_base
+        draft = AdjustmentDraft(item, delta, args.reason, day, before, None, args.note)
+        if before + delta < 0:
+            draft.warnings.append(
+                f"Records show only {fmt_qty(before, item.base_unit)}, so stock would go below zero. "
+                "If that's not right, Cancel and log a count or the missing purchase first."
+            )
+    draft.warnings += _old_date_warning(day)
+    return draft
+
+
+def refresh_count(draft: AdjustmentDraft, movements: list[StockMovement]) -> bool:
+    """A count means "stock is now X". If other movements landed since the card was made, redo the
+    difference against today's records. Returns True if it changed."""
+    if draft.counted is None:
+        return False
+    before = stock_levels(movements).get(draft.item.item_id, Decimal(0))
+    if before == draft.before:
+        return False
+    draft.before, draft.delta_base = before, draft.counted - before
+    return True
 
 
 def render_adjustment(draft: AdjustmentDraft) -> str:
@@ -296,7 +360,8 @@ def render_adjustment(draft: AdjustmentDraft) -> str:
     else:
         head = f"Stock adjustment · {_when(draft.effective_date)}\n{draft.item.name}: {change} ({draft.reason})"
         head += f"\nNow {fmt_qty(draft.before + draft.delta_base, unit)} (was {fmt_qty(draft.before, unit)})"
-    return head + (f"\nNote: {draft.note}" if draft.note else "")
+    out = head + (f"\nNote: {draft.note}" if draft.note else "")
+    return out + "".join(f"\n⚠️ {w}" for w in draft.warnings)
 
 
 def build_adjustment_rows(

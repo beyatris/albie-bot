@@ -122,5 +122,9 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CallbackQueryHandler(receipt_flow.on_callback, pattern=r"^rc:"))
     app.add_handler(CallbackQueryHandler(chat_flow.on_callback, pattern=r"^ch:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_flow.on_text))
+    app.add_handler(MessageHandler(
+        ~filters.TEXT & ~filters.COMMAND & ~filters.PHOTO & ~filters.Document.IMAGE & ~filters.StatusUpdate.ALL,
+        chat_flow.on_unsupported,
+    ))
     app.add_error_handler(on_error)
     return app
