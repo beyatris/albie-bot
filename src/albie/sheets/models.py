@@ -143,6 +143,8 @@ class InventoryItem(Row):
     reorder_level: Qty | None = None
     is_key: bool = False  # included in the weekly count
     last_counted_at: Timestamp | None = None
+    # Grams per millilitre, for a liquid kept in g so receipts printed in mL/L can convert.
+    density_g_per_ml: Qty | None = None
 
 
 class RecipeLine(Row):

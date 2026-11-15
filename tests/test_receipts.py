@@ -15,6 +15,7 @@ ITEMS = [
     InventoryItem(item_id="eggs", name="Eggs", aliases="itlog", base_unit="pcs"),
     InventoryItem(item_id="eggs-tray", name="Eggs tray", base_unit="pcs", pack_size_base=D(30)),
     InventoryItem(item_id="milk", name="Fresh milk", base_unit="ml"),
+    InventoryItem(item_id="oil", name="Cooking oil", base_unit="g", density_g_per_ml=D("0.92")),
     InventoryItem(item_id="box-s", name="Small box", base_unit="pcs", kind="packaging"),
 ]
 
@@ -180,3 +181,29 @@ def test_no_dropped_lines_leaves_total_alone():
     old = ext([line("flour", total=700), line("bag", total=50)], total=800)  # printed total differs
     new = ext(list(old.lines), total=800)
     assert receipts.retotal_if_dropped(old, new).total == D(800)
+
+
+# ---------- liquids kept in grams ----------
+
+@pytest.mark.parametrize("l,item,expected", [
+    (line("cooking oil", 2, "bottle", size=500, size_unit="ml"), "oil", 920),   # 1000 ml * 0.92
+    (line("cooking oil", 1, "L"), "oil", 920),
+    (line("cooking oil 1L", 1, "pc"), "oil", 920),                                # size in the text
+    (line("cooking oil", 500, "g"), "oil", 500),                                  # weight needs no density
+    (line("milk", 1500, "g"), "milk", None),                                      # ml item, no density
+    (line("flour", 1, "L"), "flour-bread", None),                                 # still refused
+])
+def test_to_base_crosses_g_and_ml_with_density(l, item, expected):
+    found = next(i for i in ITEMS if i.item_id == item)
+    got = receipts.to_base(l, found)
+    assert got == (D(expected) if expected is not None else None)
+
+
+def test_ml_item_with_density_converts_grams_back():
+    item = InventoryItem(item_id="syrup", name="Syrup", base_unit="ml", density_g_per_ml=D("1.25"))
+    assert receipts.to_base(line("syrup", 500, "g"), item) == D(400)
+
+
+def test_litres_without_density_is_expense_only():
+    oil = InventoryItem(item_id="oil2", name="Oil", base_unit="g")
+    assert receipts.to_base(line("oil", 1, "L"), oil) is None

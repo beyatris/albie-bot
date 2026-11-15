@@ -53,13 +53,22 @@ Ingredients and packaging. One row per thing you buy and use up.
 | reorder_level | warn when stock falls below this, in the base unit | `10000` |
 | is_key | tick for items in the weekly count | ☑ |
 | last_counted_at | leave blank; the bot fills it in | |
+| density_g_per_ml | grams per millilitre, only for liquids kept in `g` (see below) | `1.03` |
 
 **Base units.** Everything is stored in grams, millilitres or pieces so the arithmetic is
 exact. Pick the unit you'd weigh or count it in:
 
 - solids (flour, sugar, butter, cheese): `g` — 1 kg = 1000 g
-- liquids (milk, oil, evaporated milk): `ml` — 1 L = 1000 ml
+- liquids (milk, oil, evaporated milk): if your recipes give them in grams, use `g` and fill
+  `density_g_per_ml` (below). Use `ml` only if your recipes for that item are in ml.
 - things you count (eggs, boxes, paper bags, labels): `pcs`
+
+**Liquids kept in grams.** Receipts print litres and millilitres, recipes use grams. With
+`base_unit` `g` and a density filled in, the bot converts a receipt line like "1 L" to grams
+(1 L of oil at 0.92 = 920 g). Without a density, a litre line is saved as an expense only, with
+no stock change. Weigh a measured cup to check a density if you're unsure; roughly: water 1.0,
+milk 1.03, oil 0.92, honey 1.4. Put `pack_size_base` and `reorder_level` in grams too (a 1 L
+bottle of oil is `920`).
 
 Butter bought in 225 g bars is still `g`; put `225` in pack_size_base. A tray of 30 eggs is
 `pcs` with pack_size_base `30`.

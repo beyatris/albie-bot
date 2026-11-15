@@ -165,23 +165,41 @@ def _size_from_description(description: str) -> tuple[Decimal, str] | None:
     return (Decimal(m.group(1)), m.group(2).lower()) if m else None
 
 
+def _in_item_unit(dim: str, amount: Decimal, item: InventoryItem) -> Decimal | None:
+    """A grams/ml amount in the item's base unit. Crossing g and ml needs the item's density."""
+    if dim == item.base_unit:
+        return amount
+    density = item.density_g_per_ml
+    if not density:
+        return None
+    if dim == "ml" and item.base_unit == "g":
+        return amount * density
+    if dim == "g" and item.base_unit == "ml":
+        return amount / density
+    return None
+
+
 def to_base(line: ReceiptLine, item: InventoryItem) -> Decimal | None:
     """Quantity in the item's base unit, or None if we can't convert it safely.
 
-    Tried in order: the size the model read, the printed unit (if it measures the same thing as
-    the item), a size written in the description, then the item's pack size from the Sheet.
+    Tried in order: the size the model read, the printed unit (if it measures weight or volume and
+    converts to the item's unit), a size written in the description, then the item's pack size.
     """
     if line.size is not None and line.size_unit:
         m = _measure(line.size_unit)
-        return line.qty * line.size * m[1] if m and m[0] == item.base_unit else None
+        return _in_item_unit(m[0], line.qty * line.size * m[1], item) if m else None
     m = _measure(line.unit) if line.unit else None
-    if m and m[0] == item.base_unit:
-        return line.qty * m[1]
+    if m:
+        converted = _in_item_unit(m[0], line.qty * m[1], item)
+        if converted is not None:
+            return converted
     in_text = _size_from_description(line.description)
     if in_text:
         text_measure = _measure(in_text[1])
-        if text_measure and text_measure[0] == item.base_unit:
-            return line.qty * in_text[0] * text_measure[1]
+        if text_measure:
+            converted = _in_item_unit(text_measure[0], line.qty * in_text[0] * text_measure[1], item)
+            if converted is not None:
+                return converted
     if m and m[0] != "pcs":  # a weight/volume of the wrong kind (litres for flour): don't guess
         return None
     # No unit on a counted item ("EGGS 30"): read it as pieces. Over-counting stock 30x by
