@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from albie import clock
 from albie.receipts import ReceiptLine, _money, _peso, _qty, match_item, normalise, to_base
 from albie.sheets import RowUpdate
-from albie.sheets.models import InventoryItem, Product, Purchase, Sale, StockMovement
+from albie.sheets.models import InventoryItem, Product, Purchase, RecipeLine, Sale, StockMovement
 
 Date = date  # fields named `date` shadow the type inside the class body
 PRODUCT_MATCH = 0.85
@@ -155,7 +155,7 @@ class SaleDraft:
 
 
 def make_sale_draft(
-    args: ProposeSale, products: list[Product], existing: list[Sale]
+    args: ProposeSale, products: list[Product], existing: list[Sale], recipes: list[RecipeLine] | None = None
 ) -> SaleDraft | str:
     """The draft, or a plain-language problem for the model to resolve with the user."""
     day = args.date or clock.today()
@@ -177,6 +177,10 @@ def make_sale_draft(
         lines.append(SaleLine(product, raw.qty, price))
     draft = SaleDraft(day, lines, args.note)
     draft.warnings += _old_date_warning(day)
+    if recipes is not None:
+        with_recipe = {r.product_id for r in recipes}
+        for name in dict.fromkeys(ln.product.name for ln in lines if ln.product.product_id not in with_recipe):
+            draft.warnings.append(f"No recipe for {name}, so ingredients won't be deducted from stock.")
     for ln in lines:
         earlier = [x.qty for x in existing if x.product_id == ln.product.product_id and not x.reverses_sale_id]
         if earlier and ln.qty > BIG_SALE_FACTOR * max(earlier):
@@ -237,28 +241,44 @@ def stock_levels(movements: list[StockMovement]) -> dict[str, Decimal]:
     return levels
 
 
+def counted_ago(item: InventoryItem) -> str:
+    if item.last_counted_at is None:
+        return "never counted"
+    days = (clock.today() - item.last_counted_at.date()).days
+    return "counted today" if days <= 0 else f"counted {days} day{'s' if days != 1 else ''} ago"
+
+
 def stock_report(items: list[InventoryItem], movements: list[StockMovement], query: str = "") -> list[dict]:
     levels = stock_levels(movements)
     if query:
         found, _ = match_item(query, items)
         items = [found] if found else []
     out = []
-    for item in items:
+    for item in sorted(items, key=lambda i: (i.kind != "ingredient", i.name.casefold())):
         qty = levels.get(item.item_id, Decimal(0))
-        row = {"item": item.name, "stock": fmt_qty(qty, item.base_unit)}
+        row = {"item": item.name, "kind": item.kind, "stock": fmt_qty(qty, item.base_unit)}
         if item.reorder_level is not None:
             row["reorder_level"] = fmt_qty(item.reorder_level, item.base_unit)
             row["low"] = qty <= item.reorder_level
-        if item.last_counted_at:
-            row["last_counted"] = item.last_counted_at.date().isoformat()
+        row["last_counted"] = counted_ago(item)
         out.append(row)
     return out
 
 
 def render_stock(rows: list[dict]) -> str:
+    """Ingredients, then packaging (each alphabetical). Headings only when both are present."""
     if not rows:
         return "No matching inventory item."
-    return "\n".join(f"{'⚠️ ' if r.get('low') else ''}{r['item']}: {r['stock']}" for r in rows)
+
+    def line(r: dict) -> str:
+        return f"{'⚠️ ' if r.get('low') else ''}{r['item']}: {r['stock']} · {r['last_counted']}"
+
+    groups = [("Ingredients", "ingredient"), ("Packaging", "packaging")]
+    present = [(title, [r for r in rows if r["kind"] == kind]) for title, kind in groups]
+    present = [(title, rs) for title, rs in present if rs]
+    if len(present) == 1:
+        return "\n".join(line(r) for r in present[0][1])
+    return "\n\n".join(f"{title}\n" + "\n".join(line(r) for r in rs) for title, rs in present)
 
 
 def week_summary(sales: list[Sale], purchases: list[Purchase], days: int) -> dict:

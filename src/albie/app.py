@@ -17,9 +17,10 @@ from telegram.ext import (
     filters,
 )
 
-from albie import chat_flow, receipt_flow
+from albie import chat_flow, count_flow, receipt_flow
 from albie.chat import History
-from albie.config import Settings
+from albie.clock import TZ
+from albie.config import DAYS, Settings
 from albie.llm import LLM
 from albie.pending import PendingStore
 from albie.sheets import SheetsClient
@@ -35,10 +36,11 @@ COMMANDS = [
     BotCommand("stock", "Check stock levels"),
     BotCommand("orders", "Upcoming orders"),
     BotCommand("summary", "Weekly summary"),
+    BotCommand("count", "Weekly stock count"),
 ]
 
 # Commands in the menu that later milestones will implement.
-NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt", "sale", "stock"}
+NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt", "sale", "stock", "count"}
 
 
 def make_allowlist_gate(allowed: frozenset[int]):
@@ -117,14 +119,22 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CommandHandler("receipt", receipt_flow.on_receipt_command))
     app.add_handler(CommandHandler("sale", chat_flow.on_sale_command))
     app.add_handler(CommandHandler("stock", chat_flow.on_stock_command))
+    app.add_handler(CommandHandler("count", count_flow.on_count_command))
     app.add_handler(CommandHandler(sorted(NOT_YET_BUILT), not_yet_built))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, receipt_flow.on_photo))
     app.add_handler(CallbackQueryHandler(receipt_flow.on_callback, pattern=r"^rc:"))
     app.add_handler(CallbackQueryHandler(chat_flow.on_callback, pattern=r"^ch:"))
+    app.add_handler(CallbackQueryHandler(count_flow.on_callback, pattern=r"^cn:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_flow.on_text))
     app.add_handler(MessageHandler(
         ~filters.TEXT & ~filters.COMMAND & ~filters.PHOTO & ~filters.Document.IMAGE & ~filters.StatusUpdate.ALL,
         chat_flow.on_unsupported,
     ))
     app.add_error_handler(on_error)
+    app.job_queue.run_daily(
+        count_flow.make_scheduled_prompt(settings.allowed_user_ids),
+        time=settings.count_time.replace(tzinfo=TZ),
+        days=(DAYS.index(settings.count_day),),
+        name="weekly_count",
+    )
     return app

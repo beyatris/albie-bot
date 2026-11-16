@@ -28,7 +28,7 @@ from albie.entries import (
 from albie.llm import HAIKU, LLM, SONNET
 from albie.receipts import ReceiptExtraction
 from albie.sheets import SheetsClient
-from albie.sheets.models import InventoryItem, Product, Purchase, Sale, StockMovement
+from albie.sheets.models import InventoryItem, Product, Purchase, RecipeLine, Sale, StockMovement
 
 log = logging.getLogger(__name__)
 
@@ -178,8 +178,8 @@ class ToolBox:
         return summary
 
     async def propose_sale(self, args: ProposeSale) -> Any:
-        tabs = await self._sheets.read_many([Product, Sale])
-        draft = entries.make_sale_draft(args, tabs[Product], tabs[Sale])  # type: ignore[arg-type]
+        tabs = await self._sheets.read_many([Product, Sale, RecipeLine])
+        draft = entries.make_sale_draft(args, tabs[Product], tabs[Sale], tabs[RecipeLine])  # type: ignore[arg-type]
         if isinstance(draft, str):
             return draft
         self.proposals.append(Proposal("sale", draft))

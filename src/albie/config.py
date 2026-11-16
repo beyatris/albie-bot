@@ -6,10 +6,12 @@ EnvironmentFile in production, so this module only reads os.environ.
 
 import os
 from collections.abc import Mapping
+from datetime import time
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, field_validator
 
+DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")  # index = python-telegram-bot's day number
 REQUIRED = ("TELEGRAM_TOKEN", "ALLOWED_USER_IDS", "GOOGLE_SA_JSON_PATH", "SHEET_ID", "ANTHROPIC_API_KEY")
 
 
@@ -26,6 +28,8 @@ class Settings(BaseModel):
     sheet_id: str
     anthropic_api_key: SecretStr
     log_level: str = "INFO"
+    count_day: str = "sun"  # weekly stock count prompt: day and time, Manila time
+    count_time: time = time(18, 0)
 
     @field_validator("allowed_user_ids", mode="before")
     @classmethod
@@ -44,6 +48,24 @@ class Settings(BaseModel):
         if level not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
             raise ValueError("must be DEBUG, INFO, WARNING or ERROR")
         return level
+
+    @field_validator("count_day")
+    @classmethod
+    def _check_day(cls, value: str) -> str:
+        day = value.strip().lower()[:3]
+        if day not in DAYS:
+            raise ValueError("must be a weekday such as sun or monday")
+        return day
+
+    @field_validator("count_time", mode="before")
+    @classmethod
+    def _parse_time(cls, value: object) -> object:
+        if isinstance(value, str):
+            hh, sep, mm = value.strip().partition(":")
+            if not (sep and hh.isdigit() and mm.isdigit() and int(hh) < 24 and int(mm) < 60):
+                raise ValueError("must look like 18:00")
+            return time(int(hh), int(mm))
+        return value
 
     @field_validator("google_sa_json_path")
     @classmethod
@@ -66,7 +88,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         "sheet_id": env["SHEET_ID"].strip(),
         "anthropic_api_key": env["ANTHROPIC_API_KEY"].strip(),
     }
-    for key in ("LOG_LEVEL",):
+    for key in ("LOG_LEVEL", "COUNT_DAY", "COUNT_TIME"):
         if env.get(key, "").strip():
             raw[key.lower()] = env[key].strip()
 

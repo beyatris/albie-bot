@@ -11,13 +11,13 @@ from typing import Any
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
-from albie import entries, receipt_flow
+from albie import count_flow, entries, inventory, receipt_flow
 from albie.chat import ChatResult, History, chat
 from albie.entries import AdjustmentDraft, SaleDraft
 from albie.llm import LLM
 from albie.pending import Pending, PendingStore
 from albie.sheets import SheetsClient
-from albie.sheets.models import InventoryItem, StockMovement
+from albie.sheets.models import InventoryItem, Product, RecipeLine, StockMovement
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     msg = update.effective_message
     store: PendingStore = context.bot_data["pending"]
     user_id = update.effective_user.id
+    if count_flow.active(context, user_id):
+        await count_flow.on_answer(update, context)
+        return
     draft_id = store.editing(user_id)
     editing = store.get(draft_id) if draft_id else None
     if editing is not None and editing.kind == "receipt":
@@ -124,9 +127,19 @@ async def _confirm(query: Any, context: ContextTypes.DEFAULT_TYPE, pending: Pend
     store: PendingStore = context.bot_data["pending"]
     draft = pending.payload
     changed = False
+    notes: list[str] = []
     try:
         if isinstance(draft, SaleDraft):
-            appends, updates = entries.build_sale_rows(draft, user_id), []
+            tabs = await sheets.read_many([RecipeLine, Product, InventoryItem, StockMovement])
+            sales = entries.build_sale_rows(draft, user_id)
+            moves, problems = inventory.deduction_movements(
+                sales, tabs[RecipeLine], tabs[Product], tabs[InventoryItem], user_id  # type: ignore[arg-type]
+            )
+            notes = [f"⚠️ {p}" for p in problems]
+            low = inventory.low_stock_lines(moves, tabs[InventoryItem], tabs[StockMovement])  # type: ignore[arg-type]
+            if low:
+                notes.append("⚠️ Low stock:\n" + "\n".join(low))
+            appends, updates = [*sales, *moves], []
         else:
             assert isinstance(draft, AdjustmentDraft)
             if draft.counted is not None:  # other stock changes may have landed since the card was made
@@ -139,7 +152,7 @@ async def _confirm(query: Any, context: ContextTypes.DEFAULT_TYPE, pending: Pend
         await query.message.reply_text("I couldn't save that to the Sheet. Nothing was written. Tap Confirm to try again.")
         return
     if isinstance(draft, SaleDraft):
-        done = f"✅ Saved: {len(appends)} sale line(s), ₱{draft.total:,.2f}."
+        done = f"✅ Saved: {len(sales)} sale line(s), ₱{draft.total:,.2f}." + "".join(f"\n{n}" for n in notes)
     else:
         done = f"✅ Saved: {draft.item.name} is now {entries.fmt_qty(draft.before + draft.delta_base, draft.item.base_unit)}."
         if changed:

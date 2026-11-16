@@ -21,6 +21,7 @@ Cards that are not confirmed disappear after 24 hours, or if the bot restarts. J
 | `/sale` | Shows examples of what to type |
 | `/receipt` | How to send a receipt. `/receipt R-1a2b3c4d` shows a saved receipt and its photo |
 | `/stock` | Everything in stock. `/stock butter` for one item |
+| `/count` | Start the weekly stock count now |
 | `/ping` | Replies "pong" if the bot is alive |
 | `/orders`, `/summary` | Not built yet |
 
@@ -74,7 +75,7 @@ Good to know:
 
 - Type `how much butter do we have?` or use `/stock butter`.
 - `/stock` alone lists everything. Items at or below their reorder level are marked ⚠️.
-- Stock is purchases added up, minus what's been adjusted. It goes up when you confirm a purchase or receipt. Sales don't use up ingredients yet (see below).
+- Stock is purchases added up, minus what's been adjusted. It goes up when you confirm a purchase or receipt. Confirming a sale takes the ingredients out through the product's recipe. Each line also says when the item was last counted.
 
 ## Fixing stock
 
@@ -85,13 +86,29 @@ Tell Albie what happened, and it shows a card:
 - **Recipe testing:** `used 500g flour for ube testing`. This is saved with the reason "experiment", so test batches can be kept apart from normal costs.
 - **Adding stock:** `add 2kg sugar` (use a purchase if you bought it, so the cost is recorded).
 
+## Weekly count
+
+Every Sunday at 6 pm, Albie asks both of you to count the key ingredients (the ones ticked `is_key` in the inventory tab). You can also send `/count` any time.
+
+- Tap **Start**. Albie asks about one item at a time and does not show what it thinks you have.
+- Type the amount with a unit: `12kg`, `800g`, `1.5L`. For items counted in pieces, just the number: `24`. `0` means none left.
+- **Skip** leaves an item out. **Stop** ends early and shows what you counted so far.
+- At the end you get one card with the differences. **Confirm** records them as corrections. Nothing is saved before that.
+- If you don't answer for 30 minutes, the count ends. Start again with `/count`.
+
+## Sales and ingredients
+
+- When you confirm a sale, ingredients come out of stock using the product's recipe. A backdated sale takes them out on that date.
+- If a product has no recipe, the card warns you and the sale is saved without taking anything out of stock.
+- After a sale, Albie lists any ingredient it used that is now at or below its reorder level.
+- Fillings and toppings count too: a sale uses the ingredients in their recipes.
+
 ## Asking about the week
 
 `how was the week?` gives sales and expense totals for the last 7 days. You can ask for a different range, such as `how were the last 14 days?`.
 
 ## Things Albie can't do yet
 
-- Take away ingredients automatically when you log a sale. For now, correct stock with a count now and then.
 - Undo a saved entry. If something wrong was saved, tell the person who looks after the Sheet.
 - Order intake from the Google Form, the daily "any sales today?" check-in, the morning briefing and the written weekly summary.
 

@@ -50,8 +50,8 @@ Ingredients and packaging. One row per thing you buy and use up.
 | base_unit | `g`, `ml` or `pcs` only | `g` |
 | kind | `ingredient` or `packaging` | `ingredient` |
 | pack_size_base | how much one pack/sack/box holds, in the base unit | `25000` (a 25 kg sack) |
-| reorder_level | warn when stock falls below this, in the base unit | `10000` |
-| is_key | tick for items in the weekly count | ☑ |
+| reorder_level | warn when stock falls to this or below, in the base unit. Albie mentions it after a sale that uses the item | `10000` |
+| is_key | tick for items in the weekly count (`/count`) | ☑ |
 | last_counted_at | leave blank; the bot fills it in | |
 | density_g_per_ml | grams per millilitre, only for liquids kept in `g` (see below) | `1.03` |
 
@@ -142,6 +142,41 @@ If the filling recipe changes, edit only the filling rows. A prep can use anothe
 
 Stock is deducted when the bread is sold, not when you cook the filling, so the bot doesn't
 track how much filling you have in the chiller.
+
+If the loop or an item id is wrong, the sale is still saved but nothing is deducted for it, and
+the confirmation says why. A prep can be nested up to 5 levels deep.
+
+### Same product in different pack sizes (dough as a prep)
+
+Each pack size is its own product (`crinkles-1pc`, `crinkles-10pcs`), and each needs its own
+recipe rows, because a recipe row means "per one sold unit of this product". To avoid copying
+the same ingredients into every size, make the dough a prep and use it in each size:
+
+1. Add the dough to **products** with kind `prep`, e.g. `crinkle-dough`, no price.
+2. In **recipes**, give its ingredients for **1 gram of finished dough**: weigh the whole
+   batch, then divide each ingredient by that weight. A 1000 g batch with 500 g flour, 100 g
+   cocoa, 300 g sugar and 4 eggs:
+
+   | product_id | item_id | qty_base_per_unit |
+   |---|---|---|
+   | crinkle-dough | flour-ap | 0.5 |
+   | crinkle-dough | cocoa | 0.1 |
+   | crinkle-dough | sugar | 0.3 |
+   | crinkle-dough | eggs | 0.004 |
+
+3. In each sellable size, add a line with the dough's id and the grams of dough in one sold
+   unit (40 g per crinkle). Packaging goes on the product's own rows.
+
+   | product_id | item_id | qty_base_per_unit |
+   |---|---|---|
+   | crinkles-1pc | crinkle-dough | 40 |
+   | crinkles-10pcs | crinkle-dough | 400 |
+   | crinkles-10pcs | tub-10pc | 1 |
+
+Selling `15 10pc crinkles` then takes 15 × 400 g = 6000 g of dough, which becomes 3000 g flour,
+600 g cocoa, 1800 g sugar and 24 eggs. If the dough recipe changes, edit only the dough rows.
+Copying the ingredient rows into each size (× the pieces in the pack) also works, and is simpler
+if the recipe rarely changes.
 
 ### Keeping a lot of recipes tidy
 

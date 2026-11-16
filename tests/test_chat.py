@@ -185,7 +185,7 @@ async def test_get_stock_comes_from_movements_not_the_model(sheets):
     llm, client = make_llm(sheets, tools(("get_stock", {"item": "butter"})), final("1.5 kg of butter."))
     reply = await say(ctx(sheets, llm), "how much butter do we have?")
     result = json.loads(client.messages.create.call_args_list[1].kwargs["messages"][-1]["content"][0]["content"])
-    assert result == [{"item": "Butter", "stock": "1.5 kg"}]
+    assert result == [{"item": "Butter", "kind": "ingredient", "stock": "1.5 kg", "last_counted": "never counted"}]
     assert reply.call_args.args[0] == "1.5 kg of butter."
 
 
@@ -218,7 +218,7 @@ async def test_stock_command_needs_no_model_call(sheets):
     c.args = ["bread", "flour"]
     msg = make_update(111, text="/stock bread flour")
     await chat_flow.on_stock_command(msg, c)
-    assert msg.effective_message.reply_text.call_args.args[0] == "⚠️ Bread flour: 0 g"  # at/below reorder level
+    assert msg.effective_message.reply_text.call_args.args[0] == "⚠️ Bread flour: 0 g · never counted"  # at/below reorder level
     client.messages.create.assert_not_called()
 
 
@@ -438,3 +438,22 @@ async def test_voice_notes_and_stickers_get_a_reply(sheets):
     msg = make_update(111)
     await chat_flow.on_unsupported(msg, ctx(sheets, make_llm(sheets)[0]))
     assert "text messages and photos" in msg.effective_message.reply_text.call_args.args[0]
+
+
+async def test_stock_list_is_alphabetical(sheets):
+    llm, _ = make_llm(sheets)
+    c = ctx(sheets, llm)
+    msg = make_update(111, text="/stock")
+    await chat_flow.on_stock_command(msg, c)
+    names = [line.removeprefix("⚠️ ").split(":")[0] for line in msg.effective_message.reply_text.call_args.args[0].splitlines()]
+    assert names == sorted(names, key=str.casefold) and len(names) > 1
+
+
+async def test_stock_list_separates_packaging_from_ingredients(sheets):
+    await sheets.commit(appends=[InventoryItem(item_id="box", name="Box", base_unit="pcs", kind="packaging")])
+    llm, _ = make_llm(sheets)
+    msg = make_update(111, text="/stock")
+    await chat_flow.on_stock_command(msg, ctx(sheets, llm))
+    text = msg.effective_message.reply_text.call_args.args[0]
+    assert text.startswith("Ingredients\n") and "\n\nPackaging\nBox:" in text
+    assert text.index("Butter") < text.index("Packaging")

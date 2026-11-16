@@ -7,7 +7,7 @@ dependencies = [
     "anthropic>=2.8.0",
     "gspread>=6",
     "pydantic>=2",
-    "python-telegram-bot>=21",
+    "python-telegram-bot[job-queue]>=21",
 ]
 
 [build-system]

@@ -51,7 +51,7 @@ async def test_set_commands_registers_menu():
     bot = AsyncMock()
     await set_commands(bot)
     names = [c.command for c in bot.set_my_commands.await_args.args[0]]
-    assert names == ["sale", "receipt", "stock", "orders", "summary"]
+    assert names == ["sale", "receipt", "stock", "orders", "summary", "count"]
 
 
 async def test_error_handler_logs_and_replies(context, caplog):
