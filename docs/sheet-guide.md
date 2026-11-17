@@ -54,6 +54,7 @@ Ingredients and packaging. One row per thing you buy and use up.
 | is_key | tick for items in the weekly count (`/count`) | ☑ |
 | last_counted_at | leave blank; the bot fills it in | |
 | density_g_per_ml | grams per millilitre, only for liquids kept in `g` (see below) | `1.03` |
+| pack_price | what one pack (the `pack_size_base` above) costs in pesos. `/cost` uses it only until you've logged a purchase of the item | `1200` |
 
 **Base units.** Everything is stored in grams, millilitres or pieces so the arithmetic is
 exact. Pick the unit you'd weigh or count it in:
@@ -204,12 +205,18 @@ across tabs. Even 30 products with 8 ingredients each is only about 240 rows.
 
 ## Product costing
 
-You can work out the ingredient and packaging cost of each product with formulas. Nothing
-needs to be copied: recipes already hold the amount per piece, and purchases hold what you
-paid. The bot doesn't calculate costing yet, so this is done in columns and a tab of your own.
+The bot works out cost for you: `/cost ensaymada` (or `/cost ensaymada 50`) in Telegram, using
+the latest purchase price of each ingredient, fillings included. For an ingredient you haven't
+bought through the bot yet, it uses the `pack_price` column of **inventory** divided by
+`pack_size_base` (a ₱1,200 sack with pack_size_base 25000 is ₱0.048 per g) and marks the line
+"(set price)". Both columns must be filled in and above zero, or the item counts as having no price.
+Once a purchase is logged, that price wins. `/scale ensaymada 100` lists what a batch needs.
+You don't need the formulas below. They are an optional alternative if you
+want costing laid out in the Sheet, and they use the all-time average price instead of the latest.
 
-**1. A fallback price on inventory.** Add your own column **J** `price_per_base` to
-**inventory**: the price per gram, millilitre or piece. A ₱1,200 sack of 25,000 g is
+**1. A fallback price on inventory.** Add your own column **L** `price_per_base` to
+**inventory** (the bot's `pack_price` is K): the price per gram, millilitre or piece. Or skip it
+and use `=K2/F2` (pack_price ÷ pack_size_base) in this column. A ₱1,200 sack of 25,000 g is
 `=1200/25000` (₱0.048 per g). This is used for items you haven't bought through the bot yet.
 
 **2. A cost for each recipe line.** Add your own column **G** `line_cost` to **recipes**
@@ -218,7 +225,7 @@ paid. The bot doesn't calculate costing yet, so this is done in columns and a ta
 ```
 =C2 * IFERROR(
     SUMIFS(purchases!L:L, purchases!F:F, B2) / SUMIFS(purchases!J:J, purchases!F:F, B2),
-    XLOOKUP(B2, inventory!A:A, inventory!J:J)
+    XLOOKUP(B2, inventory!A:A, inventory!L:L)
   )
 ```
 
@@ -240,8 +247,8 @@ Things to know:
 - **The cost covers ingredients and packaging only.** Labour, gas and electricity aren't
   included. Add a fixed overhead per piece to column C if you want it.
 - **Products with fillings show an error.** A line that uses a prep has no price in
-  inventory, and working it out from the prep's own lines makes a circular formula. Leave
-  these to the bot's recipe costing, planned for later.
+  inventory, and working it out from the prep's own lines makes a circular formula. Use
+  `/cost` for these.
 - **The price is your all-time average.** Recent price increases show up gradually.
 - **Only matched purchases count.** Receipt lines saved as expense only (blank item_id)
   aren't included.

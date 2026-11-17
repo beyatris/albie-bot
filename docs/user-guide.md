@@ -22,6 +22,8 @@ Cards that are not confirmed disappear after 24 hours, or if the bot restarts. J
 | `/receipt` | How to send a receipt. `/receipt R-1a2b3c4d` shows a saved receipt and its photo |
 | `/stock` | Everything in stock. `/stock butter` for one item |
 | `/count` | Start the weekly stock count now |
+| `/cost ensaymada 50` | What 50 ensaymada cost to make. Quantity is optional (default 1) |
+| `/scale ensaymada 100` | Ingredients needed for 100, and what you're short of |
 | `/ping` | Replies "pong" if the bot is alive |
 | `/orders`, `/summary` | Not built yet |
 
@@ -102,6 +104,14 @@ Every Sunday at 6 pm, Albie asks both of you to count the key ingredients (the o
 - If a product has no recipe, the card warns you and the sale is saved without taking anything out of stock.
 - After a sale, Albie lists any ingredient it used that is now at or below its reorder level.
 - Fillings and toppings count too: a sale uses the ingredients in their recipes.
+
+## Recipe cost and batch sizes
+
+- `/cost ensaymada` gives the ingredient and packaging cost of one piece, each ingredient's share, and the margin against the selling price. `/cost ensaymada 50` is for 50 pieces. Or just ask: `magkano cost ng 50 ensaymada?`
+- `/scale ensaymada 100` (or `what do we need to bake 100 ensaymada?`) lists everything a batch of 100 uses and marks what your recorded stock doesn't cover.
+- Prices come from the most recent purchase of each ingredient, so a price rise shows up as soon as you log the receipt. An ingredient you haven't bought through Albie yet uses the `pack_price` you typed in the inventory tab (per `pack_size_base`) (marked "set price"). With neither, it's listed as "no price yet" and the cost is understated.
+- Costs cover ingredients and packaging only, not labour, gas or electricity.
+- Nothing is saved. These only read the Sheet.
 
 ## Asking about the week
 

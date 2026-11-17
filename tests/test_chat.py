@@ -297,7 +297,8 @@ async def test_message_text_is_data_in_the_user_turn_not_the_system_prompt(sheet
     kwargs = client.messages.create.call_args.kwargs
     assert evil not in kwargs["system"] and kwargs["messages"][0] == {"role": "user", "content": evil}
     assert kwargs["max_tokens"] > 0 and {t["name"] for t in kwargs["tools"]} == {
-        "get_stock", "get_week_summary", "propose_sale", "propose_purchase", "propose_stock_adjustment"}
+        "get_stock", "get_week_summary", "get_recipe_cost", "scale_recipe",
+        "propose_sale", "propose_purchase", "propose_stock_adjustment"}
 
 
 async def test_week_summary_totals_come_from_the_sheet(sheets):

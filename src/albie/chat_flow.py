@@ -11,13 +11,13 @@ from typing import Any
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
-from albie import count_flow, entries, inventory, receipt_flow
+from albie import costing, count_flow, entries, inventory, receipt_flow
 from albie.chat import ChatResult, History, chat
 from albie.entries import AdjustmentDraft, SaleDraft
 from albie.llm import LLM
 from albie.pending import Pending, PendingStore
 from albie.sheets import SheetsClient
-from albie.sheets.models import InventoryItem, Product, RecipeLine, StockMovement
+from albie.sheets.models import InventoryItem, Product, Purchase, RecipeLine, StockMovement
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +75,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if result is None:
         await msg.reply_text(TROUBLE)
         return
-    history.add(user_id, text, result.reply)  # when editing, text includes the draft
+    history.add(user_id, text, "\n".join([*result.reports, result.reply]).strip())  # when editing, text includes the draft
+    for report in result.reports:
+        await msg.reply_text(report)
     if result.reply:
         await msg.reply_text(result.reply)
     if editing is not None and result.proposals:
@@ -89,6 +91,47 @@ async def on_stock_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     tabs = await sheets.read_many([InventoryItem, StockMovement])
     rows = entries.stock_report(tabs[InventoryItem], tabs[StockMovement], " ".join(context.args or []))  # type: ignore[arg-type]
     await update.effective_message.reply_text(entries.render_stock(rows))
+
+
+async def _recipe_command(update: Update, context: ContextTypes.DEFAULT_TYPE, usage: str, cost: bool) -> None:
+    """Shared by /cost and /scale: parse "<product> [qty]", answer from the Sheet, no model call."""
+    msg = update.effective_message
+    name, qty = costing.parse_args(context.args or [])
+    if not name or (qty is None and not cost):
+        await msg.reply_text(usage)
+        return
+    qty = qty if qty is not None else 1
+    if not 0 < qty <= costing.MAX_QTY:
+        await msg.reply_text(f"The quantity should be between 1 and {costing.MAX_QTY}.")
+        return
+    sheets: SheetsClient = context.bot_data["sheets"]
+    tabs = await sheets.read_many([Product, RecipeLine, InventoryItem, Purchase, StockMovement])
+    products: list[Product] = tabs[Product]  # type: ignore[assignment]
+    product = costing.find_product(name, products)
+    if isinstance(product, str):
+        await msg.reply_text(product)
+        return
+    if cost:
+        result = costing.cost_product(
+            product, qty, tabs[RecipeLine], products, tabs[InventoryItem], costing.item_prices(tabs[Purchase])  # type: ignore[arg-type]
+        )
+        text = result if isinstance(result, str) else costing.render_cost(result)
+    else:
+        result = costing.scale_product(
+            product, qty, tabs[RecipeLine], products, tabs[InventoryItem], tabs[StockMovement]  # type: ignore[arg-type]
+        )
+        text = result if isinstance(result, str) else costing.render_scale(result)
+    await msg.reply_text(text)
+
+
+async def on_cost_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/cost <product> [qty]"""
+    await _recipe_command(update, context, "Usage: /cost <product> [quantity], for example /cost ensaymada 50", cost=True)
+
+
+async def on_scale_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/scale <product> <qty>"""
+    await _recipe_command(update, context, "Usage: /scale <product> <quantity>, for example /scale ensaymada 100", cost=False)
 
 
 async def on_sale_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

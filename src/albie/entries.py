@@ -66,6 +66,16 @@ class GetWeekSummary(BaseModel):
     days: int = Field(default=7, ge=1, le=31)
 
 
+class GetRecipeCost(BaseModel):
+    product: str = Field(max_length=100)
+    qty: Decimal = Field(default=Decimal(1), gt=0, le=10_000)  # pieces; the cost is for this many
+
+
+class ScaleRecipe(BaseModel):
+    product: str = Field(max_length=100)
+    qty: Decimal = Field(gt=0, le=10_000)  # pieces to make; returns ingredients needed and stock check
+
+
 # ---------- display ----------
 
 

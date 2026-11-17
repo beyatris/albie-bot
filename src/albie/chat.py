@@ -17,13 +17,15 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
-from albie import clock, entries, receipts
+from albie import clock, costing, entries, receipts
 from albie.entries import (
+    GetRecipeCost,
     GetStock,
     GetWeekSummary,
     ProposeAdjustment,
     ProposePurchase,
     ProposeSale,
+    ScaleRecipe,
 )
 from albie.llm import HAIKU, LLM, SONNET
 from albie.receipts import ReceiptExtraction
@@ -79,6 +81,10 @@ What you do:
 - Turn a message like "sold 12 ensaymada @ 45", "bought 25kg flour 1200" or "we have 3kg butter
   left" into a proposal with propose_sale, propose_purchase or propose_stock_adjustment.
 - Answer questions about stock or the week with get_stock and get_week_summary.
+- Answer "how much does it cost to make 50 ensaymada" with get_recipe_cost, and "what do we need to
+  bake 100 pandesal" with scale_recipe. The report in the result is sent to the user automatically,
+  exactly as written. Do not repeat or rewrite it: reply with at most one short line, or "" if the
+  report says it all.
 - Products sold in different pack sizes are separate products ("Crinkles 10pcs" is its own product).
   qty is how many of that product were sold: "15 10pc crinkles" is qty 15 of the 10pcs product.
 - Use the date they mention ("yesterday", "last Friday") as an ISO date; leave it empty for today.
@@ -104,6 +110,16 @@ def _tool(name: str, description: str, model: type[BaseModel]) -> dict[str, Any]
 TOOLS = [
     _tool("get_stock", "Current stock of one inventory item, or of everything if item is blank.", GetStock),
     _tool("get_week_summary", "Sales and expense totals for the last N days (default 7).", GetWeekSummary),
+    _tool(
+        "get_recipe_cost",
+        "Ingredient and packaging cost of making qty pieces of a product (default 1), with margin. Read-only.",
+        GetRecipeCost,
+    ),
+    _tool(
+        "scale_recipe",
+        "Ingredients needed to make qty pieces of a product, and whether stock covers them. Read-only.",
+        ScaleRecipe,
+    ),
     _tool("propose_sale", "Draft a sale for the user to confirm. Nothing is saved until they tap Confirm.", ProposeSale),
     _tool(
         "propose_purchase",
@@ -120,6 +136,8 @@ TOOLS = [
 INPUTS: dict[str, type[BaseModel]] = {
     "get_stock": GetStock,
     "get_week_summary": GetWeekSummary,
+    "get_recipe_cost": GetRecipeCost,
+    "scale_recipe": ScaleRecipe,
     "propose_sale": ProposeSale,
     "propose_purchase": ProposePurchase,
     "propose_stock_adjustment": ProposeAdjustment,
@@ -136,6 +154,7 @@ class Proposal:
 class ChatResult:
     reply: str
     proposals: list[Proposal] = field(default_factory=list)
+    reports: list[str] = field(default_factory=list)  # read-only answers, sent to the user verbatim
 
 
 class ToolBox:
@@ -144,6 +163,7 @@ class ToolBox:
     def __init__(self, sheets: SheetsClient) -> None:
         self._sheets = sheets
         self.proposals: list[Proposal] = []
+        self.reports: list[str] = []
 
     async def call(self, name: str, raw: Any) -> tuple[str, bool]:
         """(tool_result content, is_error)."""
@@ -176,6 +196,33 @@ class ToolBox:
             names.get(k, k): v for k, v in summary.pop("sales_by_product_id").items()
         }
         return summary
+
+    def _report(self, text: str) -> dict[str, str]:
+        """Shown to the user as written (the model's JSON reply would lose the line breaks)."""
+        self.reports.append(text)
+        return {"status": "this report is sent to the user as written; don't repeat it", "report": text}
+
+    async def get_recipe_cost(self, args: GetRecipeCost) -> Any:
+        tabs = await self._sheets.read_many([Product, RecipeLine, InventoryItem, Purchase])
+        products = tabs[Product]
+        product = costing.find_product(args.product, products)  # type: ignore[arg-type]
+        if isinstance(product, str):
+            return product
+        result = costing.cost_product(
+            product, args.qty, tabs[RecipeLine], products, tabs[InventoryItem], costing.item_prices(tabs[Purchase])  # type: ignore[arg-type]
+        )
+        return result if isinstance(result, str) else self._report(costing.render_cost(result))
+
+    async def scale_recipe(self, args: ScaleRecipe) -> Any:
+        tabs = await self._sheets.read_many([Product, RecipeLine, InventoryItem, StockMovement])
+        products = tabs[Product]
+        product = costing.find_product(args.product, products)  # type: ignore[arg-type]
+        if isinstance(product, str):
+            return product
+        result = costing.scale_product(
+            product, args.qty, tabs[RecipeLine], products, tabs[InventoryItem], tabs[StockMovement]  # type: ignore[arg-type]
+        )
+        return result if isinstance(result, str) else self._report(costing.render_scale(result))
 
     async def propose_sale(self, args: ProposeSale) -> Any:
         tabs = await self._sheets.read_many([Product, Sale, RecipeLine])
@@ -243,7 +290,7 @@ async def _run(
             return None
         text = next((b.text for b in response.content if b.type == "text"), "")
         try:
-            return ChatResult(ChatReply.model_validate_json(text).reply, tools.proposals)
+            return ChatResult(ChatReply.model_validate_json(text).reply, tools.proposals, tools.reports)
         except ValidationError:
             log.warning("chat reply failed validation", extra={"model": model})
             return None

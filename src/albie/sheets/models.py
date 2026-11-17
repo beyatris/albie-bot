@@ -145,6 +145,8 @@ class InventoryItem(Row):
     last_counted_at: Timestamp | None = None
     # Grams per millilitre, for a liquid kept in g so receipts printed in mL/L can convert.
     density_g_per_ml: Qty | None = None
+    # What one pack (pack_size_base) costs in PHP; costing uses it only when there's no purchase yet.
+    pack_price: Money | None = None
 
 
 class RecipeLine(Row):
