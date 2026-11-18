@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from albie.entries import fmt_qty, match_product, sellable_names, stock_levels
+from albie.fmt import bold, esc
 from albie.inventory import expand, has_recipe
 from albie.receipts import _money, _peso, _qty
 from albie.sheets.models import InventoryItem, Product, Purchase, RecipeLine, StockMovement
@@ -120,21 +121,21 @@ def cost_product(
 
 
 def render_cost(r: CostResult) -> str:
-    out = [f"{r.product.name} × {_qty(r.qty)}" if r.qty != 1 else r.product.name]
+    out = [bold(f"{r.product.name} × {_qty(r.qty)}" if r.qty != 1 else r.product.name)]
     for ln in r.lines:
         what = fmt_qty(ln.amount, ln.item.base_unit)
         if ln.cost is None:
-            out.append(f"• {ln.item.name}: {what} (no price yet)")
+            out.append(f"• {esc(ln.item.name)}: {what} (no price yet)")
         else:
-            out.append(f"• {ln.item.name}: {what} = {_peso(_money(ln.cost))}{' (set price)' if ln.from_sheet else ''}")
+            out.append(f"• {esc(ln.item.name)}: {what} = {_peso(_money(ln.cost))}{' (set price)' if ln.from_sheet else ''}")
     summary = f"Total {_peso(_money(r.total))}"
     if r.qty != 1:
         summary += f" · {_peso(_money(r.each))} each"
-    out.append(summary)
+    out.append(bold(summary))
     if r.product.default_price:
         out.append(f"Selling price {_peso(r.product.default_price)}" + (f" · margin {(r.margin * 100).quantize(Decimal(1), ROUND_HALF_UP)}%" if r.margin is not None else ""))
     if r.missing:
-        out.append(f"⚠️ No price yet for {', '.join(r.missing)}, so the cost is understated.")
+        out.append(f"⚠️ No price yet for {esc(', '.join(r.missing))}, so the cost is understated.")
     if any(ln.from_sheet for ln in r.lines):
         out.append("(set price) = no purchase logged yet, so the pack_price from the inventory tab is used.")
     out.append("Ingredients and packaging at the latest purchase prices. No labour, gas or electricity.")
@@ -178,10 +179,10 @@ def scale_product(
 
 
 def render_scale(r: ScaleResult) -> str:
-    out = [f"For {_qty(r.qty)} × {r.product.name}:"]
+    out = [bold(f"For {_qty(r.qty)} × {r.product.name}:")]
     for ln in r.lines:
         unit = ln.item.base_unit
-        line = f"• {ln.item.name}: {fmt_qty(ln.needed, unit)}"
+        line = f"• {esc(ln.item.name)}: {fmt_qty(ln.needed, unit)}"
         if ln.short > 0:
             line += f" ⚠️ short by {fmt_qty(ln.short, unit)} (have {fmt_qty(max(ln.have, Decimal(0)), unit)})"
         out.append(line)

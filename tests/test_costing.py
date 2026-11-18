@@ -87,7 +87,7 @@ async def test_cost_includes_packaging_and_preps_and_margin(sheets):
 
 async def test_cost_for_a_quantity_and_by_alias(sheets):
     text = await run(chat_flow.on_cost_command, sheets, "ensay", "50")
-    assert text.startswith("Ensaymada × 50")
+    assert text.startswith("<b>Ensaymada × 50</b>\n")
     assert "Total ₱470.00 · ₱9.40 each" in text
 
 
@@ -173,11 +173,13 @@ async def test_chat_tools_are_read_only_and_return_the_report(sheets):
     reply = await say(c, "magkano cost ng 50 ensaymada?")
     assert cards(reply) == []  # no draft card
     sent = [call.args[0] for call in reply.call_args_list]
-    assert sent[0].startswith("Ensaymada × 50\n• ") and "\nTotal ₱470.00" in sent[0]  # line breaks kept
-    assert sent[1].startswith("For 10 × Ensaymada:\n• ") and sent[2] == "About ₱470."
+    assert sent[0].startswith("<b>Ensaymada × 50</b>\n• ") and "\n<b>Total ₱470.00" in sent[0]  # line breaks kept
+    assert sent[1].startswith("<b>For 10 × Ensaymada:</b>\n• ") and sent[2] == "About ₱470."
+    assert reply.call_args_list[0].kwargs["parse_mode"] == "HTML" and "parse_mode" not in reply.call_args_list[2].kwargs
     assert c.bot_data["pending"]._drafts == {}
     results = client.messages.create.call_args_list[1].kwargs["messages"][-1]["content"]
     assert "Total ₱470.00" in json.loads(results[0]["content"])["report"] and not results[0]["is_error"]
+    assert "<b>" not in results[0]["content"] and "<b>" not in results[1]["content"]
     assert "For 10 × Ensaymada" in json.loads(results[1]["content"])["report"]
 
 
@@ -186,9 +188,10 @@ async def test_a_report_is_kept_in_memory_for_follow_ups_and_dropped_if_the_run_
     llm, _ = make_llm(sheets, tools(scale), final(""))
     c = ctx(sheets, llm)
     reply = await say(c, "what do we need for 10 plain buns?")
-    assert [call.args[0] for call in reply.call_args_list][0].startswith("For 10 × Plain bun:\n")  # empty reply not sent
+    assert [call.args[0] for call in reply.call_args_list][0].startswith("<b>For 10 × Plain bun:</b>\n")  # empty reply not sent
     assert len(reply.call_args_list) == 1
-    assert "• Flour: 400 g" in c.bot_data["history"].get(111)[-1]["content"]
+    remembered = c.bot_data["history"].get(111)[-1]["content"]
+    assert "• Flour: 400 g" in remembered and "<b>" not in remembered  # the model sees no tags
 
 
 async def test_chat_tool_unknown_product_goes_back_as_an_error(sheets):

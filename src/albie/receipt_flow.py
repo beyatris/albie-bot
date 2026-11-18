@@ -13,6 +13,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from albie import receipts
+from albie.fmt import send
 from albie.llm import LLM
 from albie.pending import Pending, PendingStore
 from albie.receipts import ReceiptDraft, ReceiptExtraction
@@ -47,9 +48,9 @@ def _keyboard(pending: Pending) -> InlineKeyboardMarkup:
 async def show(target: Message, pending: Pending, *, edit: bool) -> None:
     text, markup = receipts.render(pending.payload), _keyboard(pending)
     if edit:
-        await target.edit_text(text, reply_markup=markup)
+        await send(target.edit_text, text, reply_markup=markup)
     else:
-        await target.reply_text(text, reply_markup=markup)
+        await send(target.reply_text, text, reply_markup=markup)
 
 
 def _photo_ref(msg: Message) -> str:

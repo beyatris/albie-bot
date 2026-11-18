@@ -18,6 +18,7 @@ from telegram.ext import ContextTypes
 
 from albie import clock, entries
 from albie.entries import AdjustmentDraft, fmt_qty
+from albie.fmt import bold, esc, send
 from albie.pending import Pending, PendingStore
 from albie.receipts import ReceiptLine, to_base
 from albie.sheets import SheetsClient
@@ -103,7 +104,7 @@ async def _ask(msg: Message, session: CountSession) -> None:
 
 
 def render_card(drafts: list[AdjustmentDraft]) -> str:
-    out = [f"Weekly count · {entries._when(clock.today())}"]
+    out = [bold(f"Weekly count · {entries._when(clock.today())}")]
     for d in drafts:
         unit = d.item.base_unit
         if d.delta_base == 0:
@@ -111,7 +112,7 @@ def render_card(drafts: list[AdjustmentDraft]) -> str:
         else:
             sign = "+" if d.delta_base > 0 else "−"
             diff = f"{sign}{fmt_qty(abs(d.delta_base), unit)}"
-        out.append(f"• {d.item.name}: counted {fmt_qty(d.counted or Decimal(0), unit)} (records {fmt_qty(d.before, unit)}) → {diff}")
+        out.append(f"• {esc(d.item.name)}: counted {fmt_qty(d.counted or Decimal(0), unit)} (records {fmt_qty(d.before, unit)}) → {diff}")
     return "\n".join(out)
 
 
@@ -122,7 +123,7 @@ async def _finish(msg: Message, context: ContextTypes.DEFAULT_TYPE, user_id: int
         return
     store: PendingStore = context.bot_data["pending"]
     pending = store.add("count", session.drafts)
-    await msg.reply_text(render_card(session.drafts), reply_markup=_confirm_keyboard(pending.draft_id))
+    await send(msg.reply_text, render_card(session.drafts), reply_markup=_confirm_keyboard(pending.draft_id))
 
 
 async def _advance(msg: Message, context: ContextTypes.DEFAULT_TYPE, user_id: int, session: CountSession) -> None:

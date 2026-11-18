@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from albie import clock
+from albie.fmt import bold, esc
 from albie.sheets.models import (
     ExpenseCategory,
     InventoryItem,
@@ -313,29 +314,29 @@ def _peso(value: Decimal) -> str:
 
 def render(draft: ReceiptDraft) -> str:
     lines = draft.lines()
-    out = [f"Receipt: {draft.ext.vendor or 'unknown vendor'} · {draft.receipt_date.isoformat()}"]
+    out = [bold(f"Receipt: {draft.ext.vendor or 'unknown vendor'} · {draft.receipt_date.isoformat()}")]
     for i, ln in enumerate(lines, start=1):
         raw = ln.raw
-        size = f" ({_qty(raw.size)}{raw.size_unit} each)" if raw.size and raw.size_unit else ""
-        head = f"{i}. {raw.description} · {_qty(raw.qty)} {raw.unit}{size} · {_peso(_money(raw.line_total))}"
+        size = f" ({_qty(raw.size)}{esc(raw.size_unit)} each)" if raw.size and raw.size_unit else ""
+        head = f"{i}. {esc(raw.description)} · {_qty(raw.qty)} {esc(raw.unit)}{size} · {_peso(_money(raw.line_total))}"
         if ln.moves_stock:
             mark = "" if ln.exact else "≈ "
-            tail = f"   → {mark}{ln.item.name}: +{_qty(ln.qty_base)} {ln.item.base_unit}"
+            tail = f"   → {mark}{esc(ln.item.name)}: +{_qty(ln.qty_base)} {ln.item.base_unit}"
             tail += "" if ln.exact else " (closest match)"
         elif ln.item is not None:
-            tail = f"   → {ln.item.name}, {ln.note}"
+            tail = f"   → {esc(ln.item.name)}, {esc(ln.note)}"
         else:
-            tail = f"   → expense only ({ln.category})" + (f", {ln.note}" if ln.note else "")
+            tail = f"   → expense only ({esc(ln.category)})" + (f", {esc(ln.note)}" if ln.note else "")
         out += [head, tail]
     shown = sum((_money(ln.raw.line_total) for ln in lines), Decimal(0))
-    out.append(f"\nTotal {_peso(_money(draft.ext.total))}")
+    out.append("\n" + bold(f"Total {_peso(_money(draft.ext.total))}"))
     if not sums_ok(draft.ext):
         out.append(f"⚠️ Lines add up to {_peso(shown)}, not {_peso(_money(draft.ext.total))}. Please check.")
     elif draft.low_confidence:
         out.append("⚠️ I wasn't confident reading this. Please check it.")
     if draft.duplicate:
         out.append("⚠️ A receipt with the same vendor, date and total is already logged.")
-    out += [f"ℹ️ {n}" for n in draft.notes]
+    out += [f"ℹ️ {esc(n)}" for n in draft.notes]
     return "\n".join(out)
 
 

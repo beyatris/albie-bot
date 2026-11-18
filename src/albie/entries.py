@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from albie import clock
+from albie.fmt import bold, esc, plain
 from albie.receipts import ReceiptLine, _money, _peso, _qty, match_item, normalise, to_base
 from albie.sheets import RowUpdate
 from albie.sheets.models import InventoryItem, Product, Purchase, RecipeLine, Sale, StockMovement
@@ -214,13 +215,13 @@ def _old_date_warning(day: date) -> list[str]:
 
 
 def render_sale(draft: SaleDraft) -> str:
-    out = [f"Sale · {_when(draft.sale_date)}"]
+    out = [bold(f"Sale · {_when(draft.sale_date)}")]
     for ln in draft.lines:
-        out.append(f"• {_qty(ln.qty)} × {ln.product.name} @ {_peso(_money(ln.unit_price))} = {_peso(ln.total)}")
-    out.append(f"\nTotal {_peso(draft.total)}")
+        out.append(f"• {_qty(ln.qty)} × {esc(ln.product.name)} @ {_peso(_money(ln.unit_price))} = {_peso(ln.total)}")
+    out.append("\n" + bold(f"Total {_peso(draft.total)}"))
     if draft.note:
-        out.append(f"Note: {draft.note}")
-    out += [f"⚠️ {w}" for w in draft.warnings]
+        out.append(f"Note: {esc(draft.note)}")
+    out += [f"⚠️ {esc(w)}" for w in draft.warnings]
     return "\n".join(out)
 
 
@@ -281,14 +282,14 @@ def render_stock(rows: list[dict]) -> str:
         return "No matching inventory item."
 
     def line(r: dict) -> str:
-        return f"{'⚠️ ' if r.get('low') else ''}{r['item']}: {r['stock']} · {r['last_counted']}"
+        return f"{'⚠️ ' if r.get('low') else ''}{esc(r['item'])}: {r['stock']} · {r['last_counted']}"
 
     groups = [("Ingredients", "ingredient"), ("Packaging", "packaging")]
     present = [(title, [r for r in rows if r["kind"] == kind]) for title, kind in groups]
     present = [(title, rs) for title, rs in present if rs]
     if len(present) == 1:
         return "\n".join(line(r) for r in present[0][1])
-    return "\n\n".join(f"{title}\n" + "\n".join(line(r) for r in rs) for title, rs in present)
+    return "\n\n".join(f"{bold(title)}\n" + "\n".join(line(r) for r in rs) for title, rs in present)
 
 
 def week_summary(sales: list[Sale], purchases: list[Purchase], days: int) -> dict:
@@ -385,13 +386,13 @@ def render_adjustment(draft: AdjustmentDraft) -> str:
     sign = "+" if draft.delta_base >= 0 else "−"
     change = f"{sign}{fmt_qty(abs(draft.delta_base), unit)}"
     if draft.counted is not None:
-        head = f"Stock count · {_when(draft.effective_date)}\n{draft.item.name}: counted {fmt_qty(draft.counted, unit)}"
+        head = f"{bold(f'Stock count · {_when(draft.effective_date)}')}\n{esc(draft.item.name)}: counted {fmt_qty(draft.counted, unit)}"
         head += f" (records had {fmt_qty(draft.before, unit)}) → {change}"
     else:
-        head = f"Stock adjustment · {_when(draft.effective_date)}\n{draft.item.name}: {change} ({draft.reason})"
+        head = f"{bold(f'Stock adjustment · {_when(draft.effective_date)}')}\n{esc(draft.item.name)}: {change} ({draft.reason})"
         head += f"\nNow {fmt_qty(draft.before + draft.delta_base, unit)} (was {fmt_qty(draft.before, unit)})"
-    out = head + (f"\nNote: {draft.note}" if draft.note else "")
-    return out + "".join(f"\n⚠️ {w}" for w in draft.warnings)
+    out = head + (f"\nNote: {esc(draft.note)}" if draft.note else "")
+    return out + "".join(f"\n⚠️ {esc(w)}" for w in draft.warnings)
 
 
 def build_adjustment_rows(
@@ -421,4 +422,4 @@ def build_adjustment_rows(
 def describe(draft: SaleDraft | AdjustmentDraft) -> str:
     """The card text, flattened, for the model to read when the user taps Edit."""
     text = render_sale(draft) if isinstance(draft, SaleDraft) else render_adjustment(draft)
-    return " ".join(text.split())
+    return " ".join(plain(text).split())

@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from albie import clock, costing, entries, receipts
+from albie.fmt import plain
 from albie.entries import (
     GetRecipeCost,
     GetStock,
@@ -199,8 +200,8 @@ class ToolBox:
 
     def _report(self, text: str) -> dict[str, str]:
         """Shown to the user as written (the model's JSON reply would lose the line breaks)."""
-        self.reports.append(text)
-        return {"status": "this report is sent to the user as written; don't repeat it", "report": text}
+        self.reports.append(text)  # HTML, for the user
+        return {"status": "this report is sent to the user as written; don't repeat it", "report": plain(text)}
 
     async def get_recipe_cost(self, args: GetRecipeCost) -> Any:
         tabs = await self._sheets.read_many([Product, RecipeLine, InventoryItem, Purchase])

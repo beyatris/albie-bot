@@ -456,5 +456,5 @@ async def test_stock_list_separates_packaging_from_ingredients(sheets):
     msg = make_update(111, text="/stock")
     await chat_flow.on_stock_command(msg, ctx(sheets, llm))
     text = msg.effective_message.reply_text.call_args.args[0]
-    assert text.startswith("Ingredients\n") and "\n\nPackaging\nBox:" in text
+    assert text.startswith("<b>Ingredients</b>\n") and "\n\n<b>Packaging</b>\nBox:" in text
     assert text.index("Butter") < text.index("Packaging")

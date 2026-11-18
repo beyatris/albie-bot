@@ -14,6 +14,7 @@ from telegram.ext import ContextTypes
 from albie import costing, count_flow, entries, inventory, receipt_flow
 from albie.chat import ChatResult, History, chat
 from albie.entries import AdjustmentDraft, SaleDraft
+from albie.fmt import plain, send
 from albie.llm import LLM
 from albie.pending import Pending, PendingStore
 from albie.sheets import SheetsClient
@@ -44,7 +45,7 @@ async def _show_proposals(msg: Message, store: PendingStore, result: ChatResult)
         if proposal.kind == "receipt":
             await receipt_flow.show(msg, pending, edit=False)
         else:
-            await msg.reply_text(_render(pending), reply_markup=_keyboard(pending))
+            await send(msg.reply_text, _render(pending), reply_markup=_keyboard(pending))
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -75,9 +76,10 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if result is None:
         await msg.reply_text(TROUBLE)
         return
-    history.add(user_id, text, "\n".join([*result.reports, result.reply]).strip())  # when editing, text includes the draft
+    remembered = "\n".join([*(plain(r) for r in result.reports), result.reply]).strip()
+    history.add(user_id, text, remembered)  # when editing, text includes the draft
     for report in result.reports:
-        await msg.reply_text(report)
+        await send(msg.reply_text, report)
     if result.reply:
         await msg.reply_text(result.reply)
     if editing is not None and result.proposals:
@@ -90,7 +92,7 @@ async def on_stock_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     sheets: SheetsClient = context.bot_data["sheets"]
     tabs = await sheets.read_many([InventoryItem, StockMovement])
     rows = entries.stock_report(tabs[InventoryItem], tabs[StockMovement], " ".join(context.args or []))  # type: ignore[arg-type]
-    await update.effective_message.reply_text(entries.render_stock(rows))
+    await send(update.effective_message.reply_text, entries.render_stock(rows))
 
 
 async def _recipe_command(update: Update, context: ContextTypes.DEFAULT_TYPE, usage: str, cost: bool) -> None:
@@ -116,12 +118,15 @@ async def _recipe_command(update: Update, context: ContextTypes.DEFAULT_TYPE, us
             product, qty, tabs[RecipeLine], products, tabs[InventoryItem], costing.item_prices(tabs[Purchase])  # type: ignore[arg-type]
         )
         text = result if isinstance(result, str) else costing.render_cost(result)
+        is_report = not isinstance(result, str)
     else:
         result = costing.scale_product(
             product, qty, tabs[RecipeLine], products, tabs[InventoryItem], tabs[StockMovement]  # type: ignore[arg-type]
         )
         text = result if isinstance(result, str) else costing.render_scale(result)
-    await msg.reply_text(text)
+        is_report = not isinstance(result, str)
+    # A report is HTML (bold title); an error message holds the user's own words, so it stays plain.
+    await (send(msg.reply_text, text) if is_report else msg.reply_text(text))
 
 
 async def on_cost_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
