@@ -31,9 +31,12 @@ What you sell. One row per product.
 | default_price | usual selling price per piece, in PHP | `45` |
 | active | tick it while you still sell it | ☑ |
 | kind | `product` (or blank) for things you sell, `prep` for fillings and toppings | `product` |
+| batch_yield | preps only: grams of finished prep one batch makes. Lets `/scale` and `/cost` talk in batches | `1250` |
 
 Fillings, toppings and doughs you make to use in other recipes go here too, with kind `prep`
-and no price. The bot never logs them as sales. See "Fillings and toppings" below.
+and no price. Put the weight of one finished batch in `batch_yield` (weigh it once). Then
+`/scale 100 crinkles` says "Choco crinkle dough: 4 kg = 3.2 batches of 1.25 kg" and lists what
+one batch holds, and `/cost` shows what one batch costs. Leave it blank and the bot shows grams only. The bot never logs them as sales. See "Fillings and toppings" below.
 
 Aliases help the bot understand Taglish and short names ("10 ensay kahapon"). Add spellings as
 you notice them.
@@ -125,8 +128,10 @@ Write a filling's recipe once, then use it in each bread like an ingredient.
 1. Add the filling to **products** with kind `prep`, e.g. `filling-ube`.
 2. In **recipes**, give its ingredients for **1 gram of finished filling**. Divide each
    ingredient by the weight of the cooked batch, not the raw ingredients, so the water lost
-   in cooking is counted. The `batch_qty` / `batch_yield` columns below make this easy: put
-   the finished weight in grams as the yield.
+   in cooking is counted. The `batch_qty` / `batch_yield` columns below make this easy. Type the
+   yield once, in `batch_yield` on the products tab, and point your recipes formula at it, for
+   example `=IF(A2="","",E2/XLOOKUP(A2, products!A:A, products!G:G))`, instead of typing it on
+   every row.
 3. In each bread's recipe, add a line with the filling's id and the grams per piece.
 
 | product_id | item_id | qty_base_per_unit | note |

@@ -24,6 +24,7 @@ def _expand(
     path: tuple[str, ...],
     out: dict[str, Decimal],
     problems: list[str],
+    used_preps: dict[str, Decimal] | None = None,
 ) -> None:
     if product_id in path:
         problems.append(f"recipe loops back on itself ({' > '.join((*path, product_id))})")
@@ -36,7 +37,9 @@ def _expand(
         if line.item_id in item_ids:
             out[line.item_id] = out.get(line.item_id, Decimal(0)) + amount
         elif line.item_id in preps:
-            _expand(line.item_id, amount, by_product, item_ids, preps, (*path, product_id), out, problems)
+            if used_preps is not None:
+                used_preps[line.item_id] = used_preps.get(line.item_id, Decimal(0)) + amount
+            _expand(line.item_id, amount, by_product, item_ids, preps, (*path, product_id), out, problems, used_preps)
         else:
             problems.append(f"'{line.item_id}' is not an inventory item or prep")
 
@@ -47,9 +50,11 @@ def expand(
     recipes: list[RecipeLine],
     products: list[Product],
     items: list[InventoryItem],
+    used_preps: dict[str, Decimal] | None = None,
 ) -> tuple[dict[str, Decimal], list[str]]:
     """Raw ingredients used by `qty` of a product: {item_id: base units}, plus problems found.
-    With any problem the amounts are dropped: a half-deducted sale is worse than none."""
+    With any problem the amounts are dropped: a half-deducted sale is worse than none.
+    If `used_preps` is given, it is filled with how much of each prep was used along the way."""
     by_product: dict[str, list[RecipeLine]] = {}
     for line in recipes:
         by_product.setdefault(line.product_id, []).append(line)
@@ -57,7 +62,7 @@ def expand(
     problems: list[str] = []
     _expand(
         product_id, qty, by_product, {i.item_id for i in items},
-        {p.product_id for p in products if p.kind == "prep"}, (), out, problems,
+        {p.product_id for p in products if p.kind == "prep"}, (), out, problems, used_preps,
     )
     return ({}, list(dict.fromkeys(problems))) if problems else (out, [])
 

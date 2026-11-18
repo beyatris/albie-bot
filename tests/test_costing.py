@@ -199,3 +199,92 @@ async def test_chat_tool_unknown_product_goes_back_as_an_error(sheets):
     await say(ctx(sheets, llm), "cost of croissant")
     result = client.messages.create.call_args_list[1].kwargs["messages"][-1]["content"][0]
     assert result["is_error"] and "Products:" in result["content"]
+
+
+# ---------- prep batches ----------
+
+@pytest.fixture
+async def dough(sheets):
+    """A dough prep (per 1 g of finished dough, 1000 g batch) used by a bun: 40 g per bun."""
+    await sheets.commit(appends=[
+        Product(product_id="dough", name="Bun dough", kind="prep", batch_yield=D(1000)),
+        recipe("dough", "flour", "0.5"),  # 500 g flour per batch
+        recipe("dough", "cheese", "0.1"),  # 100 g cheese per batch
+        Product(product_id="bun", name="Bun", default_price=D(10)),
+        recipe("bun", "dough", 40),
+    ])
+    return sheets
+
+
+async def test_scale_shows_the_prep_in_batches_with_one_batch_recipe(dough):
+    text = await run(chat_flow.on_scale_command, dough, "bun", "100")
+    assert "Bun dough: 4 kg = 4 batches of 1 kg" in text
+    assert "\n  1 batch:\n  • Cheese: 100 g\n  • Flour: 500 g\n" in text  # one ingredient per line
+    assert "• Flour: 2 kg" in text  # raw ingredients are still listed, and checked against stock
+
+
+async def test_batch_ingredients_are_rounded_to_the_nearest_one(dough):
+    await dough.commit(appends=[
+        InventoryItem(item_id="soda", name="Soda", base_unit="g"),
+        InventoryItem(item_id="egg", name="Egg", base_unit="pcs"),
+        recipe("dough", "soda", "0.0004"),  # 0.4 g per batch: shown as <1, never 0
+        recipe("dough", "egg", "0.0044"),  # 4.4 pcs per batch
+    ])
+    text = await run(chat_flow.on_scale_command, dough, "bun", "100")
+    assert "  • Egg: 4 pcs\n" in text and "  • Soda: <1 g\n" in text and "  • Flour: 500 g\n" in text
+    assert "• Egg: 17.6 pcs" in text  # the main list is not rounded: 100 x 40 g x 0.0044
+
+
+async def test_batches_show_one_decimal_and_singular(dough):
+    assert "Bun dough: 1.2 kg = 1.2 batches of 1 kg" in await run(chat_flow.on_scale_command, dough, "bun", "30")
+    assert "Bun dough: 1 kg = 1 batch of 1 kg" in await run(chat_flow.on_scale_command, dough, "bun", "25")
+
+
+@pytest.mark.parametrize("batch_yield", [None, 0, -5])
+async def test_a_prep_without_a_usable_batch_yield_shows_no_batches(sheets, batch_yield):
+    await sheets.commit(appends=[
+        Product(product_id="dough", name="Bun dough", kind="prep", batch_yield=None if batch_yield is None else D(batch_yield)),
+        recipe("dough", "flour", "0.5"),
+        Product(product_id="bun", name="Bun"),
+        recipe("bun", "dough", 40),
+    ])
+    text = await run(chat_flow.on_scale_command, sheets, "bun", "10")
+    assert "Bun dough: 400 g\n" in text and "batch" not in text
+    assert "batch" not in await run(chat_flow.on_cost_command, sheets, "bun")
+
+
+async def test_cost_shows_what_one_batch_costs(dough):
+    text = await run(chat_flow.on_cost_command, dough, "bun")
+    # 500 g flour x 0.048 = 24.00, 100 g cheese x 0.4 = 40.00
+    assert "1 batch of Bun dough (1 kg): ₱64.00" in text
+    assert "some prices missing" not in text
+
+
+async def test_a_batch_with_an_unpriced_ingredient_is_marked(dough):
+    await sheets_add_unpriced(dough)
+    text = await run(chat_flow.on_cost_command, dough, "bun")
+    assert "1 batch of Bun dough (1 kg): ₱64.00 (some prices missing)" in text
+
+
+async def sheets_add_unpriced(sheets):
+    await sheets.commit(appends=[InventoryItem(item_id="ube", name="Ube", base_unit="g"), recipe("dough", "ube", "0.05")])
+
+
+async def test_nested_preps_each_get_their_own_batches(dough):
+    await dough.commit(appends=[
+        Product(product_id="filled-bun", name="Filled bun"),
+        Product(product_id="filling", name="Cheese filling", kind="prep", batch_yield=D(500)),
+        recipe("filling", "cheese", "0.8"),
+        recipe("filled-bun", "dough", 40),
+        recipe("filled-bun", "filling", 25),
+    ])
+    text = await run(chat_flow.on_scale_command, dough, "filled bun", "20")
+    assert "Bun dough: 800 g = 0.8 batches of 1 kg" in text
+    assert "Cheese filling: 500 g = 1 batch of 500 g" in text
+    assert text.index("Bun dough:") < text.index("Cheese filling:")  # alphabetical
+
+
+async def test_a_prep_name_is_escaped(dough):
+    await dough.commit(appends=[Product(product_id="x", name="Dough & <i>", kind="prep", batch_yield=D(100)), recipe("x", "flour", 1), recipe("bun", "x", 10)])
+    text = await run(chat_flow.on_scale_command, dough, "bun", "1")
+    assert "Dough &amp; &lt;i&gt;: 10 g = 0.1 batches of 100 g" in text

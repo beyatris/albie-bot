@@ -108,7 +108,7 @@ Every Sunday at 6 pm, Albie asks both of you to count the key ingredients (the o
 ## Recipe cost and batch sizes
 
 - `/cost ensaymada` gives the ingredient and packaging cost of one piece, each ingredient's share, and the margin against the selling price. `/cost ensaymada 50` is for 50 pieces. Or just ask: `magkano cost ng 50 ensaymada?`
-- `/scale ensaymada 100` (or `what do we need to bake 100 ensaymada?`) lists everything a batch of 100 uses and marks what your recorded stock doesn't cover.
+- `/scale ensaymada 100` (or `what do we need to bake 100 ensaymada?`) lists everything a batch of 100 uses and marks what your recorded stock doesn't cover. For fillings and doughs that have a `batch_yield`, it also says how many batches that is (for example "Choco crinkle dough: 4 kg = 3.2 batches of 1.25 kg") and what one batch holds, one ingredient per line, rounded to the nearest gram, ml or piece (anything under 1 shows as "<1"). `/cost` adds what one batch costs.
 - Prices come from the most recent purchase of each ingredient, so a price rise shows up as soon as you log the receipt. An ingredient you haven't bought through Albie yet uses the `pack_price` you typed in the inventory tab (per `pack_size_base`) (marked "set price"). With neither, it's listed as "no price yet" and the cost is understated.
 - Costs cover ingredients and packaging only, not labour, gas or electricity.
 - Nothing is saved. These only read the Sheet.

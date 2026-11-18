@@ -130,6 +130,8 @@ class Product(Row):
     active: bool = True
     # "prep" = a filling/topping used only inside other recipes, never sold.
     kind: Literal["product", "prep"] = "product"
+    # Preps only: grams of finished prep one batch makes. Used to show amounts in batches.
+    batch_yield: Qty | None = None
 
 
 class InventoryItem(Row):

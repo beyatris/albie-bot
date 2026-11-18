@@ -169,3 +169,15 @@ def test_counted_ago_text():
     assert entries.counted_ago(item) == "counted 1 day ago"
     item.last_counted_at = clock.now() - timedelta(days=9)
     assert entries.counted_ago(item) == "counted 9 days ago"
+
+
+def test_expand_reports_how_much_of_each_prep_was_used_without_changing_the_result(sheets_data=None):
+    products = [Product(product_id="top", name="Top", kind="prep"), Product(product_id="fill", name="Fill", kind="prep"),
+                Product(product_id="bun", name="Bun")]
+    items = [InventoryItem(item_id="cheese", name="Cheese", base_unit="g")]
+    recipes = [recipe("bun", "top", 10), recipe("top", "fill", 2), recipe("fill", "cheese", "0.5")]
+    plain, _ = inventory.expand("bun", D(3), recipes, products, items)
+    preps: dict[str, D] = {}
+    with_preps, problems = inventory.expand("bun", D(3), recipes, products, items, preps)
+    assert problems == [] and with_preps == plain == {"cheese": D(30)}  # 3 x 10 x 2 x 0.5
+    assert preps == {"top": D(30), "fill": D(60)}
