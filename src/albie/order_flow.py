@@ -66,14 +66,15 @@ async def check_new_rows(bot: Any, sheets: SheetsClient, allowed: frozenset[int]
     for number in written:
         order = accepted[number][0]
         text = orders.render_order(order, _product_name(order, products), "New order")
-        await _broadcast(bot, allowed, text, _keyboard(order))
+        await broadcast(bot, allowed, text, _keyboard(order))
     for text in messages:
-        await _broadcast(bot, allowed, text, None, html=False)
+        await broadcast(bot, allowed, text, None, html=False)
     if written:
         log.info("orders accepted", extra={"count": len(written)})
 
 
-async def _broadcast(bot: Any, allowed: frozenset[int], text: str, markup: Any, *, html: bool = True) -> None:
+async def broadcast(bot: Any, allowed: frozenset[int], text: str, markup: Any, *, html: bool = True) -> None:
+    """Send one message to every allowed user; one failed send never stops the others."""
     for user_id in sorted(allowed):
         try:
             if html:
@@ -83,7 +84,7 @@ async def _broadcast(bot: Any, allowed: frozenset[int], text: str, markup: Any, 
             else:
                 await bot.send_message(user_id, text)
         except Exception:
-            log.exception("order notification failed", extra={"user_id": user_id})
+            log.exception("notification failed", extra={"user_id": user_id})
 
 
 def make_poll(allowed: frozenset[int]):

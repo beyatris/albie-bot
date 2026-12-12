@@ -115,6 +115,16 @@ Every Sunday at 6 pm, Albie asks both of you to count the key ingredients (the o
 - Costs cover ingredients and packaging only, not labour, gas or electricity.
 - Nothing is saved. These only read the Sheet.
 
+## Evening check-in and morning briefing
+
+- Every evening (8pm unless changed) Albie asks "Any sales today?" with three buttons:
+  - **Log sales**: Albie tells you how to type them.
+  - **Same as usual**: Albie shows a card with what you sold on the same weekday last week, at the same prices. Check it, then Confirm, Edit ("8 lang ensaymada") or Cancel as usual. Nothing is saved before Confirm.
+  - **Closed**: marks the day as closed (no baking or selling). This saves straight away.
+- If sales for the day are already logged, or it's already closed, Albie doesn't ask.
+- Every morning (7am unless changed) Albie sends a briefing: pickups and deliveries today, unpaid balances (with the total owed), and items at or below their reorder level.
+- A day with no sales and no Closed tap counts as unconfirmed. The weekly summary will list those days.
+
 ## Asking about the week
 
 `how was the week?` gives sales and expense totals for the last 7 days. You can ask for a different range, such as `how were the last 14 days?`.
@@ -122,7 +132,7 @@ Every Sunday at 6 pm, Albie asks both of you to count the key ingredients (the o
 ## Things Albie can't do yet
 
 - Undo a saved entry. If something wrong was saved, tell the person who looks after the Sheet.
-- Order intake from the Google Form, the daily "any sales today?" check-in, the morning briefing and the written weekly summary.
+- Order intake from the Google Form (for now, type orders with `/order` or in the orders tab) and the written weekly summary.
 
 ## Tips
 

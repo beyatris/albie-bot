@@ -262,17 +262,22 @@ def render_upcoming(orders: list[Order], products: list[Product]) -> str:
             current = o.pickup_date
             out.append("")
             out.append(bold(_day(current)))
-        bits = [esc(o.customer_name), f"{esc(names.get(o.product_id, o.product_id))} × {_qty(o.qty)}"]
-        if o.fulfilment == "delivery":
-            bits.append("delivery")
-        if o.total is not None:
-            bits.append(_peso(o.total))
-        if o.payment_status != "paid":
-            bits.append(o.payment_status)
-        if o.status == "new":
-            bits.append("not confirmed")
-        out.append("• " + " · ".join(bits))
+        out.append(order_line(o, names))
     return "\n".join(out)
+
+
+def order_line(o: Order, names: dict[str, str]) -> str:
+    """One bullet for an order in a list: customer, product, delivery, price, payment, confirmed."""
+    bits = [esc(o.customer_name), f"{esc(names.get(o.product_id, o.product_id))} × {_qty(o.qty)}"]
+    if o.fulfilment == "delivery":
+        bits.append("delivery")
+    if o.total is not None:
+        bits.append(_peso(o.total))
+    if o.payment_status != "paid":
+        bits.append(o.payment_status)
+    if o.status == "new":
+        bits.append("not confirmed")
+    return "• " + " · ".join(bits)
 
 
 def mark_contacted(order: Order) -> str:

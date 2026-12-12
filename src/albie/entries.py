@@ -159,6 +159,7 @@ class SaleDraft:
     lines: list[SaleLine]
     note: str = ""
     warnings: list[str] = field(default_factory=list)
+    source: Literal["text", "checkin"] = "text"
 
     @property
     def total(self) -> Decimal:
@@ -233,7 +234,7 @@ def build_sale_rows(draft: SaleDraft, user_id: int) -> list[Sale]:
             qty=ln.qty,
             unit_price=_money(ln.unit_price),
             total=ln.total,
-            source="text",
+            source=draft.source,
             note=draft.note,
             user_id=user_id,
         )
