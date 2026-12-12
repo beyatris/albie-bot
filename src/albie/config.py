@@ -31,6 +31,8 @@ class Settings(BaseModel):
     count_day: str = "sun"  # weekly stock count prompt: day and time, Manila time
     count_time: time = time(18, 0)
     orders_poll_minutes: int = 3  # how often the orders tab is checked for new rows
+    checkin_time: time = time(20, 0)  # evening "any sales today?" prompt, Manila time
+    briefing_time: time = time(7, 0)  # morning briefing, Manila time
 
     @field_validator("allowed_user_ids", mode="before")
     @classmethod
@@ -58,7 +60,7 @@ class Settings(BaseModel):
             raise ValueError("must be a weekday such as sun or monday")
         return day
 
-    @field_validator("count_time", mode="before")
+    @field_validator("count_time", "checkin_time", "briefing_time", mode="before")
     @classmethod
     def _parse_time(cls, value: object) -> object:
         if isinstance(value, str):
@@ -96,7 +98,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         "sheet_id": env["SHEET_ID"].strip(),
         "anthropic_api_key": env["ANTHROPIC_API_KEY"].strip(),
     }
-    for key in ("LOG_LEVEL", "COUNT_DAY", "COUNT_TIME", "ORDERS_POLL_MINUTES"):
+    for key in ("LOG_LEVEL", "COUNT_DAY", "COUNT_TIME", "ORDERS_POLL_MINUTES", "CHECKIN_TIME", "BRIEFING_TIME"):
         if env.get(key, "").strip():
             raw[key.lower()] = env[key].strip()
 

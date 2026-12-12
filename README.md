@@ -70,6 +70,16 @@ Add an order either way:
 
 `/orders` lists upcoming orders. How often the tab is checked is `ORDERS_POLL_MINUTES`.
 
+### Daily check-in and morning briefing
+
+At `CHECKIN_TIME` (default 20:00, Manila time) the bot asks both of you "Any sales today?"
+with Log sales / Same as usual / Closed, unless the day already has sales or is closed.
+Same as usual shows a normal sale card copied from the same weekday last week; nothing is
+saved until Confirm. Closed writes a `closed` row to **daily_status**. A day with neither
+sales nor a Closed row counts as unconfirmed (worked out when needed, never stored).
+At `BRIEFING_TIME` (default 07:00) it sends today's pickups and deliveries, unpaid
+balances and low-stock items. Both are plain templates with no model calls.
+
 Rules for editing the Sheet by hand:
 
 - Don't rename tabs, or rename or reorder header columns. The bot refuses to start

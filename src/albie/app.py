@@ -17,7 +17,7 @@ from telegram.ext import (
     filters,
 )
 
-from albie import chat_flow, count_flow, order_flow, receipt_flow
+from albie import chat_flow, count_flow, daily_flow, order_flow, receipt_flow
 from albie.chat import History
 from albie.clock import TZ
 from albie.config import DAYS, Settings
@@ -133,6 +133,7 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CallbackQueryHandler(chat_flow.on_callback, pattern=r"^ch:"))
     app.add_handler(CallbackQueryHandler(count_flow.on_callback, pattern=r"^cn:"))
     app.add_handler(CallbackQueryHandler(order_flow.on_callback, pattern=r"^or:"))
+    app.add_handler(CallbackQueryHandler(daily_flow.on_callback, pattern=r"^dy:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_flow.on_text))
     app.add_handler(MessageHandler(
         ~filters.TEXT & ~filters.COMMAND & ~filters.PHOTO & ~filters.Document.IMAGE & ~filters.StatusUpdate.ALL,
@@ -150,5 +151,15 @@ def build_application(settings: Settings) -> Application:
         interval=settings.orders_poll_minutes * 60,
         first=30,
         name="orders_poll",
+    )
+    app.job_queue.run_daily(
+        daily_flow.make_checkin(settings.allowed_user_ids),
+        time=settings.checkin_time.replace(tzinfo=TZ),
+        name="daily_checkin",
+    )
+    app.job_queue.run_daily(
+        daily_flow.make_briefing(settings.allowed_user_ids),
+        time=settings.briefing_time.replace(tzinfo=TZ),
+        name="morning_briefing",
     )
     return app

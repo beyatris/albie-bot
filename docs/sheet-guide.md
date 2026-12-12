@@ -266,7 +266,7 @@ Things to know:
   bot's undo/correction, which adds a reversing row. Small fixes to the expense side of a
   purchase are the one exception; see "Correcting a purchase" below.
 - **orders**: type a new order here with `order_id` left blank (fill `customer_name`, `product_id`, `qty`, `pickup_date`; the rest is optional) and the bot picks it up within a few minutes. You can also change things like the pickup date by hand. Typing dates is fine. See the README (Orders).
-- **daily_status, usage, meta**: bot bookkeeping. Leave them alone.
+- **daily_status, usage, meta**: bot bookkeeping. Leave them alone. `daily_status` only gets a row when someone taps Closed on the evening check-in; other days are worked out from the sales.
 
 ## Starting stock
 

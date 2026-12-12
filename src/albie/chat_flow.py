@@ -41,11 +41,16 @@ def _render(pending: Pending) -> str:
 
 async def _show_proposals(msg: Message, store: PendingStore, result: ChatResult) -> None:
     for proposal in result.proposals:
-        pending = store.add(proposal.kind, proposal.draft)
         if proposal.kind == "receipt":
-            await receipt_flow.show(msg, pending, edit=False)
+            await receipt_flow.show(msg, store.add(proposal.kind, proposal.draft), edit=False)
         else:
-            await send(msg.reply_text, _render(pending), reply_markup=_keyboard(pending))
+            await show_card(msg, store, proposal.kind, proposal.draft)
+
+
+async def show_card(msg: Message, store: PendingStore, kind: str, draft: SaleDraft | AdjustmentDraft) -> None:
+    """Save a draft built in code (not by the model) and show its Confirm / Edit / Cancel card."""
+    pending = store.add(kind, draft)
+    await send(msg.reply_text, _render(pending), reply_markup=_keyboard(pending))
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
