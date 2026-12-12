@@ -246,8 +246,7 @@ async def test_one_failed_send_does_not_stop_the_other_user(sheets):
 
 def test_the_app_schedules_the_weekly_count(env):
     app = build_application(load_settings(env))
-    job, = app.job_queue.jobs()
-    assert job.name == "weekly_count"
+    job, = app.job_queue.get_jobs_by_name("weekly_count")
     trigger = job.job.trigger  # APScheduler cron trigger: Sunday 18:00 Manila by default
     fields = {f.name: str(f) for f in trigger.fields}
     assert (fields["day_of_week"], fields["hour"], fields["minute"]) == ("sun", "18", "0")
@@ -265,3 +264,9 @@ def test_count_day_and_time_come_from_the_environment(env):
 def test_bad_schedule_values_are_rejected(env, key, value):
     with pytest.raises(ConfigError, match=key):
         load_settings({**env, key: value})
+
+
+def test_the_app_schedules_the_orders_poll(env):
+    app = build_application(load_settings({**env, "ORDERS_POLL_MINUTES": "5"}))
+    job, = app.job_queue.get_jobs_by_name("orders_poll")
+    assert job.job.trigger.interval.total_seconds() == 300

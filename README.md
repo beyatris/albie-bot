@@ -56,6 +56,20 @@ You fill in **products**, **inventory** and **recipes** by hand. The other tabs 
 written by the bot. See [docs/sheet-guide.md](docs/sheet-guide.md) for what goes in
 each column, with examples.
 
+### Orders
+
+Add an order either way:
+
+- Type a row in the **orders** tab and leave `order_id` blank. Fill `customer_name`,
+  `product_id` (the id, name or alias), `qty` and `pickup_date` (e.g. 2026-11-20 or
+  "20 nov"). Within a few minutes the bot fills in the rest and sends you both an order
+  card with Confirm / Contacted / Mark paid. A row it can't accept gets one message
+  saying why; fix the row and it is checked again.
+- Or message `/order Maria | ensaymada 12 | fri | 0917 123 4567 | optional address`.
+  The bot shows a card first; nothing is saved until you tap Confirm.
+
+`/orders` lists upcoming orders. How often the tab is checked is `ORDERS_POLL_MINUTES`.
+
 Rules for editing the Sheet by hand:
 
 - Don't rename tabs, or rename or reorder header columns. The bot refuses to start

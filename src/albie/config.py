@@ -30,6 +30,7 @@ class Settings(BaseModel):
     log_level: str = "INFO"
     count_day: str = "sun"  # weekly stock count prompt: day and time, Manila time
     count_time: time = time(18, 0)
+    orders_poll_minutes: int = 3  # how often the orders tab is checked for new rows
 
     @field_validator("allowed_user_ids", mode="before")
     @classmethod
@@ -67,6 +68,13 @@ class Settings(BaseModel):
             return time(int(hh), int(mm))
         return value
 
+    @field_validator("orders_poll_minutes")
+    @classmethod
+    def _check_poll(cls, value: int) -> int:
+        if not 1 <= value <= 60:
+            raise ValueError("must be between 1 and 60")
+        return value
+
     @field_validator("google_sa_json_path")
     @classmethod
     def _check_sa_file(cls, value: Path) -> Path:
@@ -88,7 +96,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         "sheet_id": env["SHEET_ID"].strip(),
         "anthropic_api_key": env["ANTHROPIC_API_KEY"].strip(),
     }
-    for key in ("LOG_LEVEL", "COUNT_DAY", "COUNT_TIME"):
+    for key in ("LOG_LEVEL", "COUNT_DAY", "COUNT_TIME", "ORDERS_POLL_MINUTES"):
         if env.get(key, "").strip():
             raw[key.lower()] = env[key].strip()
 

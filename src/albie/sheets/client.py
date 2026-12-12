@@ -185,6 +185,24 @@ class SheetsClient:
             out[model] = self._parse(model, vr.get("values", []))
         return out
 
+    async def read_raw(self, model: type[Row]) -> list[tuple[int, list[Any]]]:
+        """Non-blank rows as (sheet row number, cells), without validating them. For rows people
+        type by hand that the bot has to look at before they are valid (e.g. a blank order_id)."""
+        ranges = [_quote(model.TAB)]
+        result = await self._call(
+            self._ss.values_batch_get, ranges, {"valueRenderOption": "UNFORMATTED_VALUE"}
+        )
+        values = result["valueRanges"][0].get("values", [])
+        headers = [str(c).strip() for c in values[0]] if values else []
+        expected = model.headers()
+        if headers[: len(expected)] != expected:
+            raise SchemaMismatch(f"{model.TAB}: header row changed; expected {expected}, found {headers}")
+        return [
+            (i, list(cells[: len(expected)]))
+            for i, cells in enumerate(values[1:], start=2)
+            if any(str(c).strip() for c in cells)
+        ]
+
     def _parse(self, model: type[R], values: list[list[Any]]) -> list[R]:
         headers = [str(c).strip() for c in values[0]] if values else []
         expected = model.headers()
@@ -254,6 +272,43 @@ class SheetsClient:
                 "sheet write",
                 extra={"appended": {m.TAB: len(r) for m, r in to_append.items()}, "updated": updated},
             )
+
+    async def fill_blank_key_rows(self, model: type[Row], fills: dict[int, dict[str, Any]]) -> list[int]:
+        """Write cells into rows (by sheet row number) whose key cell is still blank, under the lock.
+        A row someone filled in or moved since it was read is skipped. Returns the rows written."""
+        if not fills:
+            return []
+        async with self._lock:
+            result = await self._call(
+                self._ss.values_batch_get, [f"{_quote(model.TAB)}!A:A"], {"valueRenderOption": "UNFORMATTED_VALUE"}
+            )
+            column = result["valueRanges"][0].get("values", [])
+            headers = model.headers()
+            requests: list[dict[str, Any]] = []
+            written: list[int] = []
+            for row, fields in sorted(fills.items()):
+                key_cell = column[row - 1][0] if row - 1 < len(column) and column[row - 1] else ""
+                if str(key_cell).strip():
+                    continue
+                for name, value in fields.items():
+                    if name not in headers:
+                        raise ValueError(f"{model.TAB} has no column {name!r}")
+                    requests.append({
+                        "updateCells": {
+                            "start": {
+                                "sheetId": self._sheet_id(model.TAB),
+                                "rowIndex": row - 1,
+                                "columnIndex": headers.index(name),
+                            },
+                            "rows": [_row_data([_validate_field(model, name, value)])],
+                            "fields": "userEnteredValue",
+                        }
+                    })
+                written.append(row)
+            if requests:
+                await self._call(self._ss.batch_update, {"requests": requests})
+                log.info("sheet write", extra={"filled": {model.TAB: len(written)}})
+            return written
 
     async def _read_key_columns(self, models: set[type[Row]]) -> dict[type[Row], dict[str, int]]:
         ordered = list(models)

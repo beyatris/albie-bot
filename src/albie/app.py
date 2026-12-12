@@ -17,7 +17,7 @@ from telegram.ext import (
     filters,
 )
 
-from albie import chat_flow, count_flow, receipt_flow
+from albie import chat_flow, count_flow, order_flow, receipt_flow
 from albie.chat import History
 from albie.clock import TZ
 from albie.config import DAYS, Settings
@@ -34,6 +34,7 @@ COMMANDS = [
     BotCommand("sale", "Log a sale"),
     BotCommand("receipt", "Log a purchase receipt"),
     BotCommand("stock", "Check stock levels"),
+    BotCommand("order", "Add an order"),
     BotCommand("orders", "Upcoming orders"),
     BotCommand("summary", "Weekly summary"),
     BotCommand("count", "Weekly stock count"),
@@ -42,7 +43,7 @@ COMMANDS = [
 ]
 
 # Commands in the menu that later milestones will implement.
-NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt", "sale", "stock", "count", "cost", "scale"}
+NOT_YET_BUILT = {c.command for c in COMMANDS} - {"receipt", "sale", "stock", "count", "cost", "scale", "order", "orders"}
 
 
 def make_allowlist_gate(allowed: frozenset[int]):
@@ -124,11 +125,14 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CommandHandler("count", count_flow.on_count_command))
     app.add_handler(CommandHandler("cost", chat_flow.on_cost_command))
     app.add_handler(CommandHandler("scale", chat_flow.on_scale_command))
+    app.add_handler(CommandHandler("order", order_flow.on_order_command))
+    app.add_handler(CommandHandler("orders", order_flow.on_orders_command))
     app.add_handler(CommandHandler(sorted(NOT_YET_BUILT), not_yet_built))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, receipt_flow.on_photo))
     app.add_handler(CallbackQueryHandler(receipt_flow.on_callback, pattern=r"^rc:"))
     app.add_handler(CallbackQueryHandler(chat_flow.on_callback, pattern=r"^ch:"))
     app.add_handler(CallbackQueryHandler(count_flow.on_callback, pattern=r"^cn:"))
+    app.add_handler(CallbackQueryHandler(order_flow.on_callback, pattern=r"^or:"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_flow.on_text))
     app.add_handler(MessageHandler(
         ~filters.TEXT & ~filters.COMMAND & ~filters.PHOTO & ~filters.Document.IMAGE & ~filters.StatusUpdate.ALL,
@@ -140,5 +144,11 @@ def build_application(settings: Settings) -> Application:
         time=settings.count_time.replace(tzinfo=TZ),
         days=(DAYS.index(settings.count_day),),
         name="weekly_count",
+    )
+    app.job_queue.run_repeating(
+        order_flow.make_poll(settings.allowed_user_ids),
+        interval=settings.orders_poll_minutes * 60,
+        first=30,
+        name="orders_poll",
     )
     return app

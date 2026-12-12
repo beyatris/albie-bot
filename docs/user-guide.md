@@ -25,7 +25,9 @@ Cards that are not confirmed disappear after 24 hours, or if the bot restarts. J
 | `/cost ensaymada 50` | What 50 ensaymada cost to make. Quantity is optional (default 1) |
 | `/scale ensaymada 100` | Ingredients needed for 100, and what you're short of |
 | `/ping` | Replies "pong" if the bot is alive |
-| `/orders`, `/summary` | Not built yet |
+| `/order Maria \| ensaymada 12 \| fri \| 0917` | Add an order (contact and delivery address are optional). Shows a card; tap Confirm to save |
+| `/orders` | Upcoming orders. You can also type an order row in the orders tab (leave `order_id` blank) |
+| `/summary` | Not built yet |
 
 You don't need commands for most things. Just type.
 

@@ -265,7 +265,7 @@ Things to know:
 - **stock_movements, sales, purchases**: never delete rows. Fix mistakes through the
   bot's undo/correction, which adds a reversing row. Small fixes to the expense side of a
   purchase are the one exception; see "Correcting a purchase" below.
-- **orders**: you may change things like the pickup date by hand. Typing dates is fine.
+- **orders**: type a new order here with `order_id` left blank (fill `customer_name`, `product_id`, `qty`, `pickup_date`; the rest is optional) and the bot picks it up within a few minutes. You can also change things like the pickup date by hand. Typing dates is fine. See the README (Orders).
 - **daily_status, usage, meta**: bot bookkeeping. Leave them alone.
 
 ## Starting stock
